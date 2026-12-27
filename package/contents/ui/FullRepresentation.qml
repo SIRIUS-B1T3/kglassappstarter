@@ -98,7 +98,8 @@ Item {
         }
     }
 
-    // Escape key closes or resets view
+    // Escape key closes or resets view; printable characters auto-focus search bar (type-to-search)
+    focus: true
     Keys.onEscapePressed: (event) => {
         if (searchQuery.length > 0) {
             searchQuery = ""
@@ -109,6 +110,15 @@ Item {
             event.accepted = true
         } else {
             plasmoidRoot.closeLauncher()
+            event.accepted = true
+        }
+    }
+    Keys.onPressed: (event) => {
+        if (!searchBar.hasInputFocus
+                && event.text.length > 0
+                && !/[\x00-\x1F\x7F]/.test(event.text)
+                && (event.modifiers === Qt.NoModifier || event.modifiers === Qt.ShiftModifier)) {
+            searchBar.appendText(event.text)
             event.accepted = true
         }
     }
@@ -241,7 +251,7 @@ Item {
                         SearchResultsView {
                             id: searchResultsView
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.length > 0
+                            visible: fullRoot.searchQuery.trim().length > 0
                             fullRoot: fullRoot
                             plasmoidRoot: fullRoot.plasmoidRoot
                         }
@@ -250,7 +260,7 @@ Item {
                         ColumnLayout {
                             id: homeView
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.length === 0 && !fullRoot.showingAllApps
+                            visible: fullRoot.searchQuery.trim().length === 0 && !fullRoot.showingAllApps
                             spacing: 12
 
                             // Section header: Önerilenler + Tüm Uygulamalar >
@@ -330,7 +340,7 @@ Item {
                         AllAppsView {
                             id: allAppsView
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.length === 0 && fullRoot.showingAllApps
+                            visible: fullRoot.searchQuery.trim().length === 0 && fullRoot.showingAllApps
                             fullRoot: fullRoot
                             plasmoidRoot: fullRoot.plasmoidRoot
                             onBackRequested: fullRoot.showingAllApps = false

@@ -16,12 +16,21 @@ Item {
 
     implicitHeight: 42
 
+    readonly property bool hasInputFocus: searchField.activeFocus
+
     function focusInput() {
         searchField.forceActiveFocus()
     }
 
     function clearText() {
         searchField.text = ""
+    }
+
+    function appendText(str) {
+        if (!str || str.length === 0) return
+        searchField.text += str
+        searchField.cursorPosition = searchField.text.length
+        searchField.forceActiveFocus()
     }
 
     Rectangle {

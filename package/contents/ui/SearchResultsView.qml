@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQml
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 import org.kde.milou as Milou
@@ -13,6 +14,7 @@ ColumnLayout {
 
     readonly property string trimmedQuery: fullRoot.searchQuery.trim()
     property bool webRowSelected: false
+    property string errorBannerText: ""
 
     readonly property var searchEngines: [
         { name: "Google", url: "https://www.google.com/search?q=" },
@@ -32,31 +34,78 @@ ColumnLayout {
 
     spacing: 8
 
+    // Türkçe büyük/küçük harf uyumlu normalizasyon (İ->i, I->ı)
+    function normalizeTr(text) {
+        if (!text) return ""
+        return String(text)
+            .replace(/İ/g, "i")
+            .replace(/I/g, "ı")
+            .toLocaleLowerCase("tr-TR")
+            .trim()
+    }
+
+    // Türkçe diakritik duyarsız yedek normalizasyon (tarayici -> tarayıcı eşleşmesi için)
+    function normalizeAscii(text) {
+        return normalizeTr(text)
+            .replace(/ı/g, "i")
+            .replace(/ğ/g, "g")
+            .replace(/ü/g, "u")
+            .replace(/ş/g, "s")
+            .replace(/ö/g, "o")
+            .replace(/ç/g, "c")
+    }
+
+    function buildSearchUrl(query) {
+        return currentEngine.url + encodeURIComponent(query)
+    }
+
     function openWebSearch() {
         if (trimmedQuery.length === 0) return
-        Qt.openUrlExternally(currentEngine.url + encodeURIComponent(trimmedQuery))
-        plasmoidRoot.closeLauncher()
+        errorBannerText = ""
+        const ok = Qt.openUrlExternally(buildSearchUrl(trimmedQuery))
+        if (ok) {
+            plasmoidRoot.closeLauncher()
+        } else {
+            errorBannerText = i18n("Varsayılan tarayıcı açılamadı. Sistem ayarlarından varsayılan tarayıcıyı kontrol edin.")
+        }
+    }
+
+    function activateItem(sourceType, sourceRow) {
+        errorBannerText = ""
+        if (sourceType === "app") {
+            if (plasmoidRoot.allAppsModel && sourceRow >= 0 && sourceRow < plasmoidRoot.allAppsModel.count) {
+                plasmoidRoot.allAppsModel.trigger(sourceRow, "", null)
+                plasmoidRoot.closeLauncher()
+            }
+        } else if (sourceType === "milou") {
+            if (sourceRow >= 0 && sourceRow < milouModel.rowCount()) {
+                milouModel.run(milouModel.index(sourceRow, 0))
+                plasmoidRoot.closeLauncher()
+            }
+        }
     }
 
     function triggerCurrent() {
-        if (webRowSelected || resultsList.count === 0) {
+        if (webRowSelected || combinedModel.count === 0) {
             openWebSearch()
             return
         }
-        const idx = Math.max(0, Math.min(resultsList.currentIndex, resultsList.count - 1))
-        milouModel.run(milouModel.index(idx, 0))
-        plasmoidRoot.closeLauncher()
+        const idx = Math.max(0, Math.min(resultsList.currentIndex, combinedModel.count - 1))
+        const item = combinedModel.get(idx)
+        if (item) {
+            activateItem(item.sourceType, item.sourceRow)
+        }
     }
 
     function moveDown() {
-        if (resultsList.count === 0) {
+        if (combinedModel.count === 0) {
             webRowSelected = true
             return
         }
         if (webRowSelected) {
             webRowSelected = false
             resultsList.currentIndex = 0
-        } else if (resultsList.currentIndex + 1 < resultsList.count) {
+        } else if (resultsList.currentIndex + 1 < combinedModel.count) {
             resultsList.currentIndex += 1
         } else {
             webRowSelected = true
@@ -64,13 +113,13 @@ ColumnLayout {
     }
 
     function moveUp() {
-        if (resultsList.count === 0) {
+        if (combinedModel.count === 0) {
             webRowSelected = true
             return
         }
         if (webRowSelected) {
             webRowSelected = false
-            resultsList.currentIndex = resultsList.count - 1
+            resultsList.currentIndex = combinedModel.count - 1
         } else if (resultsList.currentIndex > 0) {
             resultsList.currentIndex -= 1
         } else {
@@ -78,26 +127,176 @@ ColumnLayout {
         }
     }
 
+    function rebuildResults() {
+        combinedModel.clear()
+        errorBannerText = ""
+        const q = trimmedQuery
+        if (q.length === 0) {
+            webRowSelected = false
+            resultsList.currentIndex = 0
+            return
+        }
+
+        const qTr = normalizeTr(q)
+        const qAscii = normalizeAscii(q)
+        const appMatches = []
+        const seenAppKeys = {}
+
+        // 1. Anlık deterministik yerel uygulama araması (AppsModel)
+        const appCount = appCache.count
+        for (let i = 0; i < appCount; i++) {
+            const entry = appCache.objectAt(i)
+            if (!entry) continue
+            const nameStr = entry.title || ""
+            const descStr = entry.subtitle || ""
+            const nameTr = normalizeTr(nameStr)
+            const descTr = normalizeTr(descStr)
+            const nameAscii = normalizeAscii(nameStr)
+            const descAscii = normalizeAscii(descStr)
+
+            let score = 0
+            if (nameTr === qTr || nameAscii === qAscii) {
+                score = 100
+            } else if (nameTr.startsWith(qTr) || nameAscii.startsWith(qAscii)) {
+                score = 80
+            } else if (nameTr.indexOf(qTr) !== -1 || nameAscii.indexOf(qAscii) !== -1) {
+                score = 60
+            } else if (descTr.indexOf(qTr) !== -1 || descAscii.indexOf(qAscii) !== -1) {
+                score = 30
+            }
+
+            if (score > 0) {
+                appMatches.push({
+                    score: score,
+                    sourceRow: entry.sourceRow,
+                    title: nameStr,
+                    subtitle: descStr
+                })
+                seenAppKeys[nameTr] = true
+            }
+        }
+
+        appMatches.sort(function (a, b) {
+            if (b.score !== a.score) return b.score - a.score
+            return a.title.localeCompare(b.title, "tr")
+        })
+
+        const maxApps = Math.min(appMatches.length, 12)
+        for (let i = 0; i < maxApps; i++) {
+            const m = appMatches[i]
+            combinedModel.append({
+                group: i18n("Uygulamalar"),
+                sourceType: "app",
+                sourceRow: m.sourceRow,
+                title: m.title,
+                subtitle: m.subtitle
+            })
+        }
+
+        // 2. KRunner / Milou ikincil sonuçları (dosyalar, hesap makinesi, sistem ayarları, web kısayolları)
+        const milouCount = milouCache.count
+        let addedMilou = 0
+        for (let j = 0; j < milouCount && addedMilou < 10; j++) {
+            const mEntry = milouCache.objectAt(j)
+            if (!mEntry) continue
+            const mTitle = mEntry.title || ""
+            if (mTitle.length === 0) continue
+            const mKey = normalizeTr(mTitle)
+            if (seenAppKeys[mKey]) continue
+
+            const sub = mEntry.subtitle || mEntry.category || ""
+            combinedModel.append({
+                group: i18n("KRunner / Diğer"),
+                sourceType: "milou",
+                sourceRow: mEntry.sourceRow,
+                title: mTitle,
+                subtitle: sub
+            })
+            seenAppKeys[mKey] = true
+            addedMilou += 1
+        }
+
+        webRowSelected = (combinedModel.count === 0)
+        resultsList.currentIndex = combinedModel.count > 0 ? 0 : -1
+    }
+
+    onTrimmedQueryChanged: {
+        rebuildTimer.restart()
+    }
+
+    Timer {
+        id: rebuildTimer
+        interval: 25
+        repeat: false
+        onTriggered: searchViewRoot.rebuildResults()
+    }
+
+    // Kurulu tüm uygulamalar için rol-tabanlı önbellek (QIcon'u doğrudan korur)
+    Instantiator {
+        id: appCache
+        model: plasmoidRoot.allAppsModel
+        delegate: QtObject {
+            required property int index
+            required property var model
+            readonly property int sourceRow: index
+            readonly property string title: model.display || ""
+            readonly property string subtitle: model.description || ""
+            readonly property var icon: model.decoration
+        }
+        onObjectAdded: if (searchViewRoot.trimmedQuery.length > 0) rebuildTimer.restart()
+        onObjectRemoved: if (searchViewRoot.trimmedQuery.length > 0) rebuildTimer.restart()
+    }
+
+    // KRunner / Milou sonuç modeli
     Milou.ResultsModel {
         id: milouModel
         queryString: searchViewRoot.trimmedQuery
-        limit: 20
+        limit: 15
+    }
 
-        onQueryStringChanged: {
-            searchViewRoot.webRowSelected = false
-            resultsList.currentIndex = 0
+    Instantiator {
+        id: milouCache
+        model: milouModel
+        delegate: QtObject {
+            required property int index
+            required property var model
+            readonly property int sourceRow: index
+            readonly property string title: model.display || ""
+            readonly property string subtitle: model.subtext || ""
+            readonly property string category: model.category || ""
+            readonly property var icon: model.decoration
         }
-        onModelReset: {
-            resultsList.currentIndex = 0
-        }
-        onRowsInserted: {
-            if (resultsList.currentIndex < 0 && resultsList.count > 0) {
-                resultsList.currentIndex = 0
-            }
+        onObjectAdded: if (searchViewRoot.trimmedQuery.length > 0) rebuildTimer.restart()
+        onObjectRemoved: if (searchViewRoot.trimmedQuery.length > 0) rebuildTimer.restart()
+    }
+
+    ListModel {
+        id: combinedModel
+    }
+
+    // Hata / uyarı geri bildirim bandı (ör. varsayılan tarayıcı tanımlı değilse)
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: errorLabel.implicitHeight + 14
+        radius: 10
+        antialiasing: true
+        visible: searchViewRoot.errorBannerText.length > 0
+        color: Qt.rgba(0.90, 0.25, 0.25, fullRoot.isDarkGlass ? 0.28 : 0.14)
+        border.width: 1
+        border.color: Qt.rgba(0.90, 0.25, 0.25, 0.40)
+
+        QQC2.Label {
+            id: errorLabel
+            anchors.fill: parent
+            anchors.margins: 7
+            text: searchViewRoot.errorBannerText
+            font.pixelSize: 12
+            color: fullRoot.primaryText
+            wrapMode: Text.WordWrap
         }
     }
 
-    // KDE Plasma / KRunner sonuç listesi (uygulamalar, dosyalar, ayarlar, hesap makinesi vb.)
+    // Gruplanmış sonuç listesi ("Uygulamalar" + "KRunner / Diğer")
     ListView {
         id: resultsList
         Layout.fillWidth: true
@@ -108,13 +307,13 @@ ColumnLayout {
         currentIndex: 0
         highlightMoveDuration: 80
 
-        model: milouModel
+        model: combinedModel
 
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {
             policy: QQC2.ScrollBar.AsNeeded
         }
 
-        section.property: "category"
+        section.property: "group"
         section.criteria: ViewSection.FullString
         section.delegate: Item {
             required property string section
@@ -141,9 +340,20 @@ ColumnLayout {
             antialiasing: true
 
             required property int index
-            required property var model
+            required property string sourceType
+            required property int sourceRow
+            required property string title
+            required property string subtitle
 
             readonly property bool isSelected: !searchViewRoot.webRowSelected && resultsList.currentIndex === index
+            readonly property var iconSource: {
+                if (sourceType === "app") {
+                    const obj = appCache.objectAt(sourceRow)
+                    return (obj && obj.icon) ? obj.icon : "application-x-executable"
+                }
+                const mObj = milouCache.objectAt(sourceRow)
+                return (mObj && mObj.icon) ? mObj.icon : "system-search"
+            }
 
             color: isSelected
                    ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
@@ -160,7 +370,7 @@ ColumnLayout {
                 Kirigami.Icon {
                     implicitWidth: 28
                     implicitHeight: 28
-                    source: resultRow.model.decoration || "application-x-executable"
+                    source: resultRow.iconSource
                 }
 
                 ColumnLayout {
@@ -169,7 +379,7 @@ ColumnLayout {
 
                     QQC2.Label {
                         Layout.fillWidth: true
-                        text: resultRow.model.display || ""
+                        text: resultRow.title
                         font.pixelSize: 13
                         font.weight: Font.Medium
                         color: fullRoot.primaryText
@@ -178,7 +388,7 @@ ColumnLayout {
 
                     QQC2.Label {
                         Layout.fillWidth: true
-                        text: resultRow.model.subtext || ""
+                        text: resultRow.subtitle
                         visible: text.length > 0
                         font.pixelSize: 11
                         color: fullRoot.secondaryText
@@ -196,17 +406,14 @@ ColumnLayout {
                     searchViewRoot.webRowSelected = false
                     resultsList.currentIndex = resultRow.index
                 }
-                onClicked: {
-                    milouModel.run(milouModel.index(resultRow.index, 0))
-                    plasmoidRoot.closeLauncher()
-                }
+                onClicked: searchViewRoot.activateItem(resultRow.sourceType, resultRow.sourceRow)
             }
         }
 
-        // Yerel eşleşme yokken bilgi mesajı
+        // Yerel eşleşme yokken anlaşılır boş durum mesajı
         ColumnLayout {
             anchors.centerIn: parent
-            visible: resultsList.count === 0 && !milouModel.querying
+            visible: combinedModel.count === 0 && !milouModel.querying
             spacing: 6
 
             Kirigami.Icon {
@@ -220,10 +427,18 @@ ColumnLayout {
 
             QQC2.Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: i18n("Yerel uygulama veya dosya bulunamadı")
+                text: i18n("Eşleşen uygulama veya yerel sonuç bulunamadı")
                 font.pixelSize: 13
                 font.weight: Font.Medium
                 color: fullRoot.secondaryText
+            }
+
+            QQC2.Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: i18n("Aşağıdan web'de aramak için Enter'a basın")
+                font.pixelSize: 11
+                color: fullRoot.secondaryText
+                opacity: 0.8
             }
         }
     }
@@ -236,7 +451,7 @@ ColumnLayout {
         visible: searchViewRoot.trimmedQuery.length > 0
     }
 
-    // Her zaman erişilebilir "Web'de ara" satırı
+    // Grup 3: Her zaman erişilebilir "Web'de Ara" satırı
     Rectangle {
         id: webSearchRow
         Layout.fillWidth: true
@@ -245,7 +460,7 @@ ColumnLayout {
         antialiasing: true
         visible: searchViewRoot.trimmedQuery.length > 0
 
-        readonly property bool isHighlighted: searchViewRoot.webRowSelected || resultsList.count === 0
+        readonly property bool isHighlighted: searchViewRoot.webRowSelected || combinedModel.count === 0
 
         color: isHighlighted
                ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
