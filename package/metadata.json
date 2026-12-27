@@ -1,0 +1,27 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "SIRIUS-B1T3"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "Modern frosted glass application launcher for KDE Plasma 6",
+        "Description[tr]": "KDE Plasma 6 için modern buzlu cam uygulama başlatıcısı",
+        "FormFactors": [
+            "desktop"
+        ],
+        "Icon": "start-here-kde-symbolic",
+        "Id": "com.github.sirius.kglassappstarter",
+        "License": "GPL-3.0-or-later",
+        "Name": "KGlass App Starter",
+        "Name[tr]": "KGlass Uygulama Başlatıcı",
+        "Version": "1.0.0",
+        "Website": "https://github.com/SIRIUS-B1T3/kglassappstarter"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

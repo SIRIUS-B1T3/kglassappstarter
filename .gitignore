@@ -1,0 +1,7 @@
+*.plasmoid
+*.qmlc
+*.jsc
+.DS_Store
+build/
+.vscode/
+.idea/

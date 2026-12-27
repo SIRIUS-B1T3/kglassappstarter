@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_URL="https://github.com/SIRIUS-B1T3/kglassappstarter"
+TARBALL_URL="https://github.com/SIRIUS-B1T3/kglassappstarter/archive/refs/heads/main.tar.gz"
+PLUGIN_ID="com.github.sirius.kglassappstarter"
+TMP_DIR=""
+
+cleanup() {
+    if [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]]; then
+        rm -rf "$TMP_DIR"
+    fi
+}
+trap cleanup EXIT
+
+if ! command -v kpackagetool6 >/dev/null 2>&1; then
+    echo "Hata: kpackagetool6 bulunamadı. KDE Plasma 6 kurulu olduğundan emin olun." >&2
+    exit 1
+fi
+
+SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+PKG_DIR=""
+
+if [[ -n "$SCRIPT_PATH" && -f "$SCRIPT_PATH" ]]; then
+    SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
+    if [[ -f "$SCRIPT_DIR/package/metadata.json" ]]; then
+        PKG_DIR="$SCRIPT_DIR/package"
+    fi
+fi
+
+# Tek komutla (curl | bash) çalıştırıldığında depoyu geçici dizine indir
+if [[ -z "$PKG_DIR" ]]; then
+    TMP_DIR="$(mktemp -d)"
+    echo "KGlass Uygulama Başlatıcı indiriliyor..."
+    if command -v git >/dev/null 2>&1; then
+        git clone --depth=1 "$REPO_URL.git" "$TMP_DIR/repo" >/dev/null 2>&1
+        PKG_DIR="$TMP_DIR/repo/package"
+    elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+        curl -fsSL "$TARBALL_URL" | tar -xz -C "$TMP_DIR"
+        PKG_DIR="$TMP_DIR/kglassappstarter-main/package"
+    else
+        echo "Hata: İndirmek için git veya curl+tar gerekli." >&2
+        exit 1
+    fi
+fi
+
+if kpackagetool6 --type Plasma/Applet --list 2>/dev/null | grep -qx "$PLUGIN_ID"; then
+    echo "Mevcut kurulum güncelleniyor: $PLUGIN_ID"
+    kpackagetool6 --type Plasma/Applet --upgrade "$PKG_DIR"
+else
+    echo "Yeni kurulum yapılıyor: $PLUGIN_ID"
+    kpackagetool6 --type Plasma/Applet --install "$PKG_DIR"
+fi
+
+echo ""
+echo "Kurulum tamamlandı!"
+echo "Widget'ı panele eklemek için: Panel > Sağ Tık > Widget Ekle > KGlass Uygulama Başlatıcı"
+echo "Önizlemek için: plasmoidviewer -a $PLUGIN_ID"
