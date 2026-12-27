@@ -8,6 +8,8 @@ Item {
 
     required property PlasmoidItem plasmoidRoot
 
+    readonly property bool isOpen: plasmoidRoot.popupOpen || plasmoidRoot.expanded
+
     Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
     Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
     Layout.preferredWidth: Kirigami.Units.iconSizes.medium + Kirigami.Units.smallSpacing * 2
@@ -17,11 +19,12 @@ Item {
         anchors.fill: parent
         anchors.margins: 2
         radius: Math.min(width, height) * 0.28
-        color: mouseArea.containsMouse || plasmoidRoot.expanded
+        antialiasing: true
+        color: mouseArea.containsMouse || compactRoot.isOpen
                ? Qt.rgba(Kirigami.Theme.highlightColor.r,
                          Kirigami.Theme.highlightColor.g,
                          Kirigami.Theme.highlightColor.b,
-                         plasmoidRoot.expanded ? 0.24 : 0.14)
+                         compactRoot.isOpen ? 0.24 : 0.14)
                : "transparent"
 
         Behavior on color {
@@ -34,7 +37,7 @@ Item {
         width: Math.min(parent.width, parent.height) - Kirigami.Units.smallSpacing * 2
         height: width
         source: Plasmoid.configuration.icon || "start-here-kde-symbolic"
-        active: mouseArea.containsMouse || plasmoidRoot.expanded
+        active: mouseArea.containsMouse || compactRoot.isOpen
     }
 
     MouseArea {
@@ -42,6 +45,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: plasmoidRoot.expanded = !plasmoidRoot.expanded
+        onClicked: plasmoidRoot.toggleLauncher()
     }
 }

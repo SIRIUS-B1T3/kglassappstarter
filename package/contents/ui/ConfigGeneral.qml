@@ -8,8 +8,10 @@ KCM.SimpleKCM {
     id: configPage
 
     property alias cfg_icon: iconField.text
+    property alias cfg_backgroundStyle: bgStyleCombo.currentIndex
     property alias cfg_glassTheme: themeCombo.currentIndex
     property alias cfg_glassOpacity: opacitySlider.value
+    property alias cfg_blurAmount: blurSlider.value
     property alias cfg_cornerRadius: radiusSpin.value
     property alias cfg_maxPinnedApps: maxPinnedSpin.value
     property alias cfg_showRecentFiles: showRecentCheck.checked
@@ -22,6 +24,16 @@ KCM.SimpleKCM {
             id: iconField
             Kirigami.FormData.label: i18n("Panel Simgesi:")
             placeholderText: "start-here-kde-symbolic"
+        }
+
+        QQC2.ComboBox {
+            id: bgStyleCombo
+            Kirigami.FormData.label: i18n("Arka Plan Stili:")
+            model: [
+                i18n("Plasma Teması (KWin Blur)"),
+                i18n("Çerçevesiz Buzlu Kart"),
+                i18n("Duvar Kağıdı Camı (Önerilen)")
+            ]
         }
 
         QQC2.ComboBox {
@@ -39,7 +51,7 @@ KCM.SimpleKCM {
 
             QQC2.Slider {
                 id: opacitySlider
-                from: 0.50
+                from: 0.45
                 to: 0.96
                 stepSize: 0.02
                 Layout.preferredWidth: 160
@@ -50,9 +62,27 @@ KCM.SimpleKCM {
             }
         }
 
+        RowLayout {
+            Kirigami.FormData.label: i18n("Bulanıklık Yoğunluğu:")
+            visible: bgStyleCombo.currentIndex === 2
+
+            QQC2.Slider {
+                id: blurSlider
+                from: 0.2
+                to: 1.0
+                stepSize: 0.05
+                Layout.preferredWidth: 160
+            }
+
+            QQC2.Label {
+                text: Math.round(blurSlider.value * 100) + "%"
+            }
+        }
+
         QQC2.SpinBox {
             id: radiusSpin
             Kirigami.FormData.label: i18n("Köşe Yuvarlaklığı (px):")
+            enabled: bgStyleCombo.currentIndex !== 0
             from: 8
             to: 32
         }

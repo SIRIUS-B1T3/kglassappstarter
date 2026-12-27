@@ -45,6 +45,7 @@ Rectangle {
             implicitWidth: userRow.implicitWidth + 14
             implicitHeight: 38
             radius: 19
+            antialiasing: true
             color: userMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
 
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -54,8 +55,9 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 10
 
-                // Circular user avatar
+                // Anti-aliased circular user avatar (4x MSAA smooth mask)
                 Item {
+                    id: avatarBox
                     implicitWidth: 30
                     implicitHeight: 30
 
@@ -63,8 +65,12 @@ Rectangle {
                         id: avatarMask
                         anchors.fill: parent
                         radius: width / 2
+                        antialiasing: true
+                        smooth: true
                         visible: false
                         layer.enabled: true
+                        layer.smooth: true
+                        layer.samples: 4
                     }
 
                     Image {
@@ -74,13 +80,23 @@ Rectangle {
                         fillMode: Image.PreserveAspectCrop
                         visible: false
                         asynchronous: true
+                        cache: false
+                        smooth: true
+                        mipmap: true
+                        antialiasing: true
+                        sourceSize.width: 96
+                        sourceSize.height: 96
                     }
 
                     MultiEffect {
                         anchors.fill: parent
                         source: avatarImage
+                        smooth: true
+                        antialiasing: true
                         maskEnabled: true
                         maskSource: avatarMask
+                        maskThresholdMin: 0.42
+                        maskSpreadAtMin: 0.18
                         visible: avatarImage.status === Image.Ready
                     }
 
@@ -88,6 +104,7 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent
                         radius: width / 2
+                        antialiasing: true
                         visible: avatarImage.status !== Image.Ready
                         color: fullRoot.pillBg
                         border.width: 1
@@ -138,6 +155,7 @@ Rectangle {
             implicitWidth: 34
             implicitHeight: 34
             radius: width / 2
+            antialiasing: true
             color: powerMouse.containsMouse || powerMenu.visible ? fullRoot.itemHoverBg : "transparent"
 
             Behavior on color { ColorAnimation { duration: 120 } }
@@ -230,6 +248,7 @@ Rectangle {
             implicitWidth: 34
             implicitHeight: 34
             radius: width / 2
+            antialiasing: true
             color: settingsMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
 
             Behavior on color { ColorAnimation { duration: 120 } }

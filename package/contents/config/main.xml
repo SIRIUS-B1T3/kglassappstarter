@@ -9,12 +9,19 @@
         <entry name="icon" type="String">
             <default>start-here-kde-symbolic</default>
         </entry>
+        <entry name="backgroundStyle" type="Int">
+            <!-- 0 = Plasma Tema Çerçevesi (KWin Blur), 1 = Çerçevesiz Buzlu Kart, 2 = Duvar Kağıdı Camı -->
+            <default>2</default>
+        </entry>
         <entry name="glassTheme" type="Int">
-            <!-- 0 = Light Glass (default matching design), 1 = Dark Glass, 2 = Auto (Plasma Theme) -->
+            <!-- 0 = Light Glass, 1 = Dark Glass, 2 = Auto (Plasma Theme) -->
             <default>0</default>
         </entry>
         <entry name="glassOpacity" type="Double">
-            <default>0.82</default>
+            <default>0.78</default>
+        </entry>
+        <entry name="blurAmount" type="Double">
+            <default>0.85</default>
         </entry>
         <entry name="cornerRadius" type="Int">
             <default>22</default>
