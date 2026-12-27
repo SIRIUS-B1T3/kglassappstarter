@@ -59,13 +59,6 @@ PlasmoidItem {
         ordering: Kicker.RecentUsageModel.Recent
     }
 
-    // Live search powered by KRunner (applications, files, calculator, web shortcuts)
-    readonly property Kicker.RunnerModel runnerModel: Kicker.RunnerModel {
-        id: searchRunnerModel
-        appletInterface: root
-        favoritesModel: favModel
-    }
-
     // Duvar kağıdı yolunu oku (GlassBackground için)
     readonly property string wallpaperScript: "w=$(gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell --method org.kde.PlasmaShell.evaluateScript 'var o = \"\"; var ds = desktops(); for (var i = 0; i < ds.length; i++) { var d = ds[i]; d.currentConfigGroup = [\"Wallpaper\", d.wallpaperPlugin, \"General\"]; var v = d.readConfig(\"Image\"); if (v) { o = v; break } } print(o)' 2>/dev/null | grep -o \"'[^']*'\" | head -1 | tr -d \"'\"); if [ -z \"$w\" ]; then w=$(grep '^Image=' \"$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc\" 2>/dev/null | tail -1 | cut -d= -f2-); fi; w=$(echo \"$w\" | sed 's|^file://||'); if [ -d \"$w\" ]; then w=$(ls -S \"$w\"/contents/images/* 2>/dev/null | head -1); fi; printf '%s' \"$w\""
 

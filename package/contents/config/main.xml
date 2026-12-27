@@ -41,5 +41,9 @@
         <entry name="searchPlaceholder" type="String">
             <default>Uygulamalarda veya web'de ara...</default>
         </entry>
+        <entry name="webSearchEngine" type="Int">
+            <!-- 0 = Google, 1 = DuckDuckGo, 2 = Brave Search, 3 = Bing, 4 = Yandex -->
+            <default>0</default>
+        </entry>
     </group>
 </kcfg>

@@ -18,6 +18,7 @@ KCM.SimpleKCM {
     property alias cfg_maxRecentFiles: maxRecentSpin.value
     property alias cfg_useFullName: useFullNameCheck.checked
     property alias cfg_searchPlaceholder: placeholderField.text
+    property alias cfg_webSearchEngine: searchEngineCombo.currentIndex
 
     Kirigami.FormLayout {
         QQC2.TextField {
@@ -119,6 +120,18 @@ KCM.SimpleKCM {
             id: placeholderField
             Kirigami.FormData.label: i18n("Arama İpucu Metni:")
             Layout.preferredWidth: 260
+        }
+
+        QQC2.ComboBox {
+            id: searchEngineCombo
+            Kirigami.FormData.label: i18n("Web Arama Motoru:")
+            model: [
+                "Google",
+                "DuckDuckGo",
+                "Brave Search",
+                "Bing",
+                "Yandex"
+            ]
         }
     }
 }

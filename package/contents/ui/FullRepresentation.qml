@@ -75,11 +75,6 @@ Item {
         ? Qt.rgba(1.0, 1.0, 1.0, 0.12)
         : Qt.rgba(1.0, 1.0, 1.0, 0.68)
 
-    // Sync search text to KRunner model
-    onSearchQueryChanged: {
-        plasmoidRoot.runnerModel.query = searchQuery
-    }
-
     function onOpenStateChanged(isOpen) {
         if (isOpen) {
             searchBar.focusInput()
@@ -221,13 +216,18 @@ Item {
                             fullRoot.searchQuery = text
                         }
                         onEnterPressed: {
-                            if (fullRoot.searchQuery.length > 0) {
-                                searchResultsView.triggerFirstResult()
+                            if (fullRoot.searchQuery.trim().length > 0) {
+                                searchResultsView.triggerCurrent()
                             }
                         }
                         onDownPressed: {
-                            if (fullRoot.searchQuery.length > 0) {
-                                searchResultsView.focusList()
+                            if (fullRoot.searchQuery.trim().length > 0) {
+                                searchResultsView.moveDown()
+                            }
+                        }
+                        onUpPressed: {
+                            if (fullRoot.searchQuery.trim().length > 0) {
+                                searchResultsView.moveUp()
                             }
                         }
                     }

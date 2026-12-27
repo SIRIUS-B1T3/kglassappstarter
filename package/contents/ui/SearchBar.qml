@@ -12,6 +12,7 @@ Item {
     signal queryEdited(string text)
     signal enterPressed()
     signal downPressed()
+    signal upPressed()
 
     implicitHeight: 42
 
@@ -85,6 +86,7 @@ Item {
                 Keys.onReturnPressed: searchBarRoot.enterPressed()
                 Keys.onEnterPressed: searchBarRoot.enterPressed()
                 Keys.onDownPressed: searchBarRoot.downPressed()
+                Keys.onUpPressed: searchBarRoot.upPressed()
             }
 
             // Clear button when query is non-empty
