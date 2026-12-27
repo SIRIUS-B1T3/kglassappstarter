@@ -75,7 +75,7 @@ Item {
                 placeholderText: Plasmoid.configuration.searchPlaceholder || i18n("Uygulamalarda veya web'de ara...")
                 placeholderTextColor: fullRoot.secondaryText
                 color: fullRoot.primaryText
-                font.pixelSize: 13.5
+                font.pixelSize: 14
                 background: Item {}
                 leftPadding: 0
                 rightPadding: 0

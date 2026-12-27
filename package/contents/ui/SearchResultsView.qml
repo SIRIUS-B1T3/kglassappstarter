@@ -44,7 +44,7 @@ Item {
         QQC2.Label {
             Layout.alignment: Qt.AlignHCenter
             text: i18n("Sonuç bulunamadı")
-            font.pixelSize: 13.5
+            font.pixelSize: 14
             font.weight: Font.Medium
             color: fullRoot.secondaryText
         }

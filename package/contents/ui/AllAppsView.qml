@@ -122,7 +122,7 @@ ColumnLayout {
                         Layout.alignment: Qt.AlignHCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: appTile.model.display || ""
-                        font.pixelSize: 11.5
+                        font.pixelSize: 12
                         font.weight: Font.Medium
                         color: fullRoot.primaryText
                         elide: Text.ElideRight

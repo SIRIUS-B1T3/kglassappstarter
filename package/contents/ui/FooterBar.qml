@@ -110,7 +110,7 @@ Rectangle {
                         }
                         return kuser.loginName || kuser.fullName || i18n("Kullanıcı")
                     }
-                    font.pixelSize: 13.5
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                     color: fullRoot.primaryText
                 }

@@ -19,7 +19,7 @@ ColumnLayout {
         Layout.topMargin: 2
         Layout.bottomMargin: 2
         text: i18n("Son Kullanılanlar")
-        font.pixelSize: 14.5
+        font.pixelSize: 15
         font.weight: Font.DemiBold
         color: fullRoot.primaryText
     }
@@ -31,7 +31,7 @@ ColumnLayout {
         Layout.bottomMargin: 4
         visible: plasmoidRoot.recentDocsModel.count === 0
         text: i18n("Henüz son kullanılan dosya yok")
-        font.pixelSize: 12.5
+        font.pixelSize: 12
         color: fullRoot.secondaryText
         opacity: 0.8
     }
