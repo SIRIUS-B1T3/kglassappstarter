@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Controls as QQC2
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 
@@ -22,8 +23,8 @@ Item {
     property bool entranceShown: false
     readonly property real entranceOffsetY: {
         if (entranceShown || !animationsEnabled) return 0
-        if (Plasmoid.location === 3) return -10 // TopEdge: yukarıdan aşağı süzül
-        return 10 // BottomEdge / Floating: aşağıdan yukarı süzül
+        if (Plasmoid.location === PlasmaCore.Types.TopEdge) return -10
+        return 10
     }
 
     // Güvenli minimum ve maksimum boyut sınırları
@@ -96,6 +97,10 @@ Item {
         if (sharedGlassMenu.isOpen) {
             sharedGlassMenu.close()
         }
+    }
+
+    function showToast(text, icon) {
+        sharedToast.show(text, icon)
     }
 
     // Sistem veya Plasma renk şemasına göre Karanlık/Aydınlık tespiti
@@ -205,6 +210,9 @@ Item {
         if (sharedGlassMenu.isOpen) {
             sharedGlassMenu.close()
             event.accepted = true
+        } else if (footerBar.hasPendingAction) {
+            footerBar.clearPendingAction()
+            event.accepted = true
         } else if (folderOverlay.isOpen) {
             folderOverlay.closeFolder()
             event.accepted = true
@@ -222,6 +230,15 @@ Item {
         }
     }
     Keys.onPressed: (event) => {
+        // Ctrl+C ile seçili KRunner/arama sonucunu anında kopyala
+        if ((event.modifiers & Qt.ControlModifier)
+                && event.key === Qt.Key_C
+                && fullRoot.searchQuery.trim().length > 0
+                && !sharedGlassMenu.isOpen && !folderOverlay.isOpen) {
+            searchResultsView.copyCurrentResult()
+            event.accepted = true
+            return
+        }
         if ((event.modifiers & Qt.ControlModifier)
                 && event.key >= Qt.Key_1 && event.key <= Qt.Key_9
                 && !sharedGlassMenu.isOpen && !folderOverlay.isOpen) {
@@ -486,8 +503,8 @@ Item {
                                     Layout.preferredHeight: implicitHeight
                                     fullRoot: fullRoot
                                     plasmoidRoot: fullRoot.plasmoidRoot
-                                    onOpenFolderRequested: (id, name, apps, colorHex) => {
-                                        folderOverlay.openFolder(id, name, apps, colorHex)
+                                    onOpenFolderRequested: (id, name, apps, colorHex, autoFocusName) => {
+                                        folderOverlay.openFolder(id, name, apps, colorHex, !!autoFocusName)
                                     }
                                 }
 
@@ -537,6 +554,7 @@ Item {
 
                 // Alt Çubuk
                 FooterBar {
+                    id: footerBar
                     Layout.fillWidth: true
                     fullRoot: fullRoot
                     plasmoidRoot: fullRoot.plasmoidRoot
@@ -551,6 +569,11 @@ Item {
             plasmoidRoot: fullRoot.plasmoidRoot
             onRenameRequested: (folderId, newName) => pinnedGrid.renameFolder(folderId, newName)
             onColorChangeRequested: (folderId, colorHex) => pinnedGrid.setFolderColor(folderId, colorHex)
+            onUngroupRequested: (folderId) => {
+                pinnedGrid.ungroupFolder(folderId)
+                folderOverlay.closeFolder()
+                fullRoot.showToast(i18n("Klasör dağıtıldı"), "folder-open")
+            }
             onReorderAppRequested: (folderId, fromIdx, toIdx) => {
                 pinnedGrid.reorderFolderApp(folderId, fromIdx, toIdx)
                 folderOverlay.folderApps = pinnedGrid.getFolderApps(folderId)
@@ -572,6 +595,12 @@ Item {
         // Ortak buzlu cam bağlam & güç menüsü (z: 70, mapToGlobal tabanlı kesin konum)
         GlassMenu {
             id: sharedGlassMenu
+            fullRoot: fullRoot
+        }
+
+        // Ortak buzlu cam alt bildirim (Toast, z: 85)
+        GlassToast {
+            id: sharedToast
             fullRoot: fullRoot
         }
 

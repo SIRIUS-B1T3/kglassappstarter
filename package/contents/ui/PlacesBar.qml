@@ -3,9 +3,10 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtCore
 import org.kde.plasma.plasmoid
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
 
-// Sık kullanılan klasörler / Yerler hızlı erişim şeridi (Ev, İndirilenler, Belgeler, Masaüstü, Çöp)
+// Özelleştirilebilir Hızlı Yerler ve Araçlar çubuğu (XDG StandardPaths + güvenli başlatma)
 RowLayout {
     id: placesRoot
 
@@ -14,33 +15,75 @@ RowLayout {
 
     spacing: 6
 
-    readonly property var placesList: [
-        {
-            label: i18n("Ev"),
-            icon: "user-home",
-            url: StandardPaths.writableLocation(StandardPaths.HomeLocation)
-        },
-        {
-            label: i18n("İndirilenler"),
-            icon: "folder-downloads",
-            url: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
-        },
-        {
-            label: i18n("Belgeler"),
-            icon: "folder-documents",
-            url: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
-        },
-        {
-            label: i18n("Masaüstü"),
-            icon: "user-desktop",
-            url: StandardPaths.writableLocation(StandardPaths.DesktopLocation)
-        },
-        {
-            label: i18n("Çöp"),
-            icon: "user-trash",
-            url: "trash:/"
+    function toFileUrl(localPath) {
+        if (!localPath) return ""
+        const s = String(localPath)
+        if (s.indexOf("://") !== -1 || s.indexOf("trash:") === 0) return s
+        return "file://" + encodeURI(s)
+    }
+
+    P5Support.DataSource {
+        id: toolRunner
+        engine: "executable"
+        connectedSources: []
+        onNewData: (sourceName) => toolRunner.disconnectSource(sourceName)
+    }
+
+    readonly property var placesList: {
+        const list = []
+        const cfg = Plasmoid.configuration
+        if (cfg.placesShowHome) {
+            list.push({
+                label: i18n("Ev"),
+                icon: "user-home",
+                action: "url",
+                target: toFileUrl(StandardPaths.writableLocation(StandardPaths.HomeLocation))
+            })
         }
-    ]
+        if (cfg.placesShowDownloads) {
+            list.push({
+                label: i18n("İndirilenler"),
+                icon: "folder-downloads",
+                action: "url",
+                target: toFileUrl(StandardPaths.writableLocation(StandardPaths.DownloadLocation))
+            })
+        }
+        if (cfg.placesShowDocuments) {
+            list.push({
+                label: i18n("Belgeler"),
+                icon: "folder-documents",
+                action: "url",
+                target: toFileUrl(StandardPaths.writableLocation(StandardPaths.DocumentsLocation))
+            })
+        }
+        if (cfg.placesShowDesktop) {
+            list.push({
+                label: i18n("Masaüstü"),
+                icon: "user-desktop",
+                action: "url",
+                target: toFileUrl(StandardPaths.writableLocation(StandardPaths.DesktopLocation))
+            })
+        }
+        if (cfg.placesShowTerminal) {
+            list.push({
+                label: i18n("Terminal"),
+                icon: "utilities-terminal",
+                action: "terminal",
+                target: ""
+            })
+        }
+        if (cfg.placesShowFileManager) {
+            list.push({
+                label: i18n("Dosyalar"),
+                icon: "system-file-manager",
+                action: "filemanager",
+                target: toFileUrl(StandardPaths.writableLocation(StandardPaths.HomeLocation))
+            })
+        }
+        return list
+    }
+
+    visible: Plasmoid.configuration.showPlacesBar && placesList.length > 0
 
     Repeater {
         model: placesRoot.placesList
@@ -82,7 +125,7 @@ RowLayout {
                     font.weight: Font.Medium
                     color: fullRoot.primaryText
                     elide: Text.ElideRight
-                    visible: placePill.width >= 66
+                    visible: placePill.width >= 68
                 }
             }
 
@@ -92,15 +135,21 @@ RowLayout {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    const target = placePill.modelData.url
-                    if (target && String(target).length > 0) {
-                        Qt.openUrlExternally(target)
+                    const act = placePill.modelData.action
+                    if (act === "terminal") {
+                        toolRunner.connectSource("sh -c 'for t in konsole alacritty kitty foot ghostty xterm; do if command -v \"$t\" >/dev/null 2>&1; then nohup \"$t\" >/dev/null 2>&1 & break; fi; done'")
                         plasmoidRoot.closeLauncher()
+                    } else if (act === "filemanager" || act === "url") {
+                        const target = placePill.modelData.target
+                        if (target && String(target).length > 0) {
+                            Qt.openUrlExternally(target)
+                            plasmoidRoot.closeLauncher()
+                        }
                     }
                 }
             }
 
-            QQC2.ToolTip.visible: placeMouse.containsMouse && placePill.width < 66
+            QQC2.ToolTip.visible: placeMouse.containsMouse
             QQC2.ToolTip.text: placePill.modelData.label
         }
     }

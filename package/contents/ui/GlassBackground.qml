@@ -14,7 +14,7 @@ Item {
     property real blurAmount: 0.85
     property bool active: false
     property point origin: Qt.point(0, 0)
-    readonly property bool ready: wp.status === Image.Ready && wallpaper !== ""
+    readonly property bool ready: wp.status === Image.Ready && wallpaper !== "" && width > 0 && height > 0
 
     function update() {
         var p = g.mapToGlobal(0, 0)
@@ -66,7 +66,9 @@ Item {
     Timer {
         id: refresh
         interval: 30
-        onTriggered: ses.scheduleUpdate()
+        onTriggered: {
+            if (g.ready) ses.scheduleUpdate()
+        }
     }
 
     Connections {

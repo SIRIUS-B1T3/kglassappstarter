@@ -80,6 +80,12 @@
         <entry name="showAppSubtitles" type="Bool">
             <default>false</default>
         </entry>
+        <entry name="showNewAppBadges" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="knownAppsJson" type="String">
+            <default></default>
+        </entry>
         <entry name="maxPinnedApps" type="Int">
             <default>12</default>
         </entry>
@@ -87,6 +93,24 @@
             <default>true</default>
         </entry>
         <entry name="showPlacesBar" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowHome" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowDownloads" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowDocuments" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowDesktop" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowTerminal" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="placesShowFileManager" type="Bool">
             <default>true</default>
         </entry>
         <entry name="maxRecentFiles" type="Int">

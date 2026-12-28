@@ -15,20 +15,20 @@ ColumnLayout {
     readonly property string trimmedQuery: fullRoot.searchQuery.trim()
     property bool webRowSelected: false
     property string errorBannerText: ""
-    property string toastText: ""
-
-    Timer {
-        id: toastTimer
-        interval: 1600
-        repeat: false
-        onTriggered: searchViewRoot.toastText = ""
-    }
 
     function copyResultText(text) {
         if (!text) return
         plasmoidRoot.copyToClipboard(text)
-        toastText = i18n("Panoya kopyalandı: %1", text)
-        toastTimer.restart()
+        fullRoot.showToast(i18n("Panoya kopyalandı: %1", text), "edit-copy")
+    }
+
+    function copyCurrentResult() {
+        if (webRowSelected || combinedModel.count === 0) return
+        const idx = Math.max(0, Math.min(resultsList.currentIndex, combinedModel.count - 1))
+        const item = combinedModel.get(idx)
+        if (item && item.title) {
+            copyResultText(item.title)
+        }
     }
 
     readonly property var searchEngines: [
@@ -327,34 +327,6 @@ ColumnLayout {
 
     ListModel {
         id: combinedModel
-    }
-
-    // Kopyalandı buzlu cam toast bildirimi (akıcı solma + ölçek animasyonu)
-    Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: visible ? (toastLabel.implicitHeight + 12) : 0
-        radius: 10
-        antialiasing: true
-        opacity: searchViewRoot.toastText.length > 0 ? 1.0 : 0.0
-        scale: searchViewRoot.toastText.length > 0 ? 1.0 : 0.95
-        visible: opacity > 0.01
-        color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.28 : 0.16)
-        border.width: 1
-        border.color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.42)
-
-        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
-
-        QQC2.Label {
-            id: toastLabel
-            anchors.fill: parent
-            anchors.margins: 6
-            text: searchViewRoot.toastText
-            font.pixelSize: 12
-            font.weight: Font.Medium
-            color: fullRoot.primaryText
-            elide: Text.ElideRight
-        }
     }
 
     // Hata / uyarı geri bildirim bandı (ör. varsayılan tarayıcı tanımlı değilse)

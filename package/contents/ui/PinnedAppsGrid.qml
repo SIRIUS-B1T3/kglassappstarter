@@ -12,7 +12,7 @@ Item {
     required property Item fullRoot
     required property PlasmoidItem plasmoidRoot
 
-    signal openFolderRequested(string folderId, string folderName, var folderApps, string folderColor)
+    signal openFolderRequested(string folderId, string folderName, var folderApps, string folderColor, bool autoFocusName)
 
     readonly property var activeModel: {
         if (plasmoidRoot.favoritesModel.count > 0) {
@@ -193,7 +193,7 @@ Item {
         const item = displayModel.get(slotIndex)
         if (!item) return
         if (item.itemType === "folder") {
-            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "")
+            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "", false)
         } else {
             launchByRowOrFavId(item.sourceRow, item.favoriteId)
         }
@@ -250,6 +250,8 @@ Item {
             })
         }
     }
+
+    onActiveModelChanged: rebuildTimer.restart()
 
     Component.onCompleted: {
         folders = parseFolders()
@@ -366,16 +368,27 @@ Item {
     function openFolderContextMenu(anchorItem, folderId, folderName, folderColor) {
         fullRoot.showGlassMenu(anchorItem, [
             {
-                text: i18n("Klasörü Aç ve Düzenle"),
+                text: i18n("Klasörü Aç"),
                 icon: "folder-open",
                 callback: function () {
-                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "")
+                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", false)
                 }
             },
             {
+                text: i18n("Yeniden Adlandır"),
+                icon: "edit-rename",
+                callback: function () {
+                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", true)
+                }
+            },
+            { separator: true },
+            {
                 text: i18n("Klasörü Dağıt"),
                 icon: "edit-delete",
-                callback: function () { gridRoot.ungroupFolder(folderId) }
+                callback: function () {
+                    gridRoot.ungroupFolder(folderId)
+                    fullRoot.showToast(i18n("Klasör dağıtıldı"), "folder-open")
+                }
             }
         ], false)
     }
@@ -461,7 +474,7 @@ Item {
 
             function triggerActivate() {
                 if (isFolder) {
-                    gridRoot.openFolderRequested(folderId, title, gridRoot.getFolderApps(folderId), folderColor)
+                    gridRoot.openFolderRequested(folderId, title, gridRoot.getFolderApps(folderId), folderColor, false)
                 } else {
                     gridRoot.launchByRowOrFavId(sourceRow, favoriteId)
                 }

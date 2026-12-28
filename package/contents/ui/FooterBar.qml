@@ -38,6 +38,7 @@ Rectangle {
     // İsteğe bağlı yıkıcı güç eylemi onay durumu
     property string pendingActionLabel: ""
     property var pendingActionCallback: null
+    readonly property bool hasPendingAction: pendingActionLabel.length > 0
 
     function clearPendingAction() {
         pendingActionLabel = ""

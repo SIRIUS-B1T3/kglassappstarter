@@ -25,6 +25,7 @@ Item {
     signal renameRequested(string folderId, string newName)
     signal colorChangeRequested(string folderId, string colorHex)
     signal removeAppRequested(string folderId, string favoriteId)
+    signal ungroupRequested(string folderId)
     signal reorderAppRequested(string folderId, int fromIndex, int toIndex)
     signal launchAppRequested(int sourceRow, string favoriteId)
     signal closeRequested()
@@ -38,13 +39,19 @@ Item {
         NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic }
     }
 
-    function openFolder(id, name, apps, colorHex) {
+    function openFolder(id, name, apps, colorHex, autoFocusName) {
         folderId = id || ""
         folderName = name || i18n("Yeni Klasör")
         folderColor = colorHex || ""
         folderApps = apps || []
         draggingOutside = false
         nameField.text = folderName
+        if (autoFocusName) {
+            Qt.callLater(function () {
+                nameField.forceActiveFocus()
+                nameField.selectAll()
+            })
+        }
     }
 
     function closeFolder() {
@@ -146,6 +153,35 @@ Item {
                         folderOverlayRoot.closeFolder()
                         event.accepted = true
                     }
+                }
+
+                // Hızlı Klasörü Dağıt düğmesi
+                Rectangle {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    radius: 14
+                    antialiasing: true
+                    color: ungroupMouse.containsMouse ? Qt.rgba(0.90, 0.25, 0.25, 0.22) : "transparent"
+                    Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        source: "edit-delete"
+                        implicitWidth: 14
+                        implicitHeight: 14
+                        color: ungroupMouse.containsMouse ? "#EF4444" : fullRoot.secondaryText
+                    }
+
+                    MouseArea {
+                        id: ungroupMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: folderOverlayRoot.ungroupRequested(folderOverlayRoot.folderId)
+                    }
+
+                    QQC2.ToolTip.visible: ungroupMouse.containsMouse
+                    QQC2.ToolTip.text: i18n("Klasörü Dağıt")
                 }
 
                 Rectangle {

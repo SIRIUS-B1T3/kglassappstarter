@@ -8,5 +8,9 @@ if ! command -v kpackagetool6 >/dev/null 2>&1; then
     exit 1
 fi
 
-kpackagetool6 --type Plasma/Applet --remove "$PLUGIN_ID"
-echo "KGlass Uygulama Başlatıcı kaldırıldı."
+if kpackagetool6 --type Plasma/Applet --list 2>/dev/null | grep -qx "$PLUGIN_ID"; then
+    kpackagetool6 --type Plasma/Applet --remove "$PLUGIN_ID"
+    echo "KGlass Uygulama Başlatıcı kaldırıldı."
+else
+    echo "KGlass Uygulama Başlatıcı zaten kurulu değil."
+fi

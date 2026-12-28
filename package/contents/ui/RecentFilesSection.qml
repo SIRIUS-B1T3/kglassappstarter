@@ -33,6 +33,7 @@ ColumnLayout {
                 icon: "edit-copy",
                 callback: function () {
                     plasmoidRoot.copyToClipboard(docUrl)
+                    fullRoot.showToast(i18n("Dosya konumu panoya kopyalandı"), "edit-copy")
                 }
             })
         }

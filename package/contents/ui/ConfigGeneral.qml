@@ -1,10 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 import org.kde.iconthemes as KIconThemes
 import org.kde.plasma.plasmoid
+import org.kde.plasma.plasma5support as P5Support
 
 KCM.SimpleKCM {
     id: generalPage
@@ -15,128 +17,152 @@ KCM.SimpleKCM {
     property alias cfg_allAppsListView: listViewCheck.checked
     property alias cfg_appNameFormat: appNameFormatCombo.currentIndex
     property alias cfg_showAppSubtitles: showSubtitlesCheck.checked
+    property alias cfg_showNewAppBadges: newBadgesCheck.checked
     property alias cfg_maxPinnedApps: maxPinnedSpin.value
     property alias cfg_showRecentFiles: showRecentCheck.checked
     property alias cfg_showPlacesBar: showPlacesCheck.checked
+    property alias cfg_placesShowHome: pHomeCheck.checked
+    property alias cfg_placesShowDownloads: pDownloadsCheck.checked
+    property alias cfg_placesShowDocuments: pDocsCheck.checked
+    property alias cfg_placesShowDesktop: pDesktopCheck.checked
+    property alias cfg_placesShowTerminal: pTermCheck.checked
+    property alias cfg_placesShowFileManager: pFmCheck.checked
     property alias cfg_maxRecentFiles: maxRecentSpin.value
     property alias cfg_recentOrdering: recentOrderingCombo.currentIndex
     property alias cfg_useFullName: useFullNameCheck.checked
     property alias cfg_showPowerButton: showPowerCheck.checked
     property alias cfg_confirmPowerActions: confirmPowerCheck.checked
     property alias cfg_showSettingsButton: showSettingsCheck.checked
-    property string backupStatus: ""
 
-    function buildBackupJson() {
-        const c = Plasmoid.configuration
-        return JSON.stringify({
-            glassTheme: c.glassTheme,
-            backgroundStyle: c.backgroundStyle,
-            useCustomBgColors: c.useCustomBgColors,
-            darkBgColor: c.darkBgColor,
-            lightBgColor: c.lightBgColor,
-            glassOpacity: c.glassOpacity,
-            blurAmount: c.blurAmount,
-            cornerRadius: c.cornerRadius,
-            gridDensity: c.gridDensity,
-            popupWidth: c.popupWidth,
-            popupHeight: c.popupHeight,
-            popupAlign: c.popupAlign,
-            popupCorner: c.popupCorner,
-            popupGap: c.popupGap,
-            popupOffsetX: c.popupOffsetX,
-            appFolders: c.appFolders,
-            webSearchEngine: c.webSearchEngine,
-            customSearchUrl: c.customSearchUrl
-        }, null, 2)
+    property string backupMessage: ""
+    property bool backupIsError: false
+    property var _ioCallbacks: ({})
+
+    function shq(s) {
+        return "'" + String(s || "").replace(/'/g, "'\\''") + "'"
     }
 
-    function applyBackupJson(rawText) {
-        try {
-            const obj = JSON.parse(rawText)
-            if (!obj || typeof obj !== "object") {
-                backupStatus = i18n("Geçersiz JSON formatı.")
-                return
+    function urlToLocalPath(fileUrl) {
+        const s = String(fileUrl || "")
+        if (s.indexOf("file://") === 0) {
+            return decodeURIComponent(s.substring(7))
+        }
+        return s
+    }
+
+    P5Support.DataSource {
+        id: ioExec
+        engine: "executable"
+        connectedSources: []
+        onNewData: (sourceName, data) => {
+            ioExec.disconnectSource(sourceName)
+            const cb = generalPage._ioCallbacks[sourceName]
+            if (cb) {
+                delete generalPage._ioCallbacks[sourceName]
+                cb(data["stdout"] || "", data["stderr"] || "", data["exit code"] || 0)
             }
-            const c = Plasmoid.configuration
-            const keys = [
-                "glassTheme", "backgroundStyle", "useCustomBgColors", "darkBgColor",
-                "lightBgColor", "glassOpacity", "blurAmount", "cornerRadius", "gridDensity",
-                "popupWidth", "popupHeight", "popupAlign", "popupCorner", "popupGap",
-                "popupOffsetX", "appFolders", "webSearchEngine", "customSearchUrl"
-            ]
-            for (let i = 0; i < keys.length; i++) {
-                const k = keys[i]
-                if (obj[k] !== undefined) {
-                    c[k] = obj[k]
-                }
-            }
-            backupStatus = i18n("Ayarlar ve klasörler başarıyla içe aktarıldı.")
-        } catch (e) {
-            backupStatus = i18n("JSON ayrıştırılamadı: geçerli bir yedek metni yapıştırın.")
         }
     }
 
-    QQC2.Dialog {
-        id: backupDialog
-        title: i18n("Ayar ve Klasör Yedekleme (JSON)")
-        modal: true
-        standardButtons: QQC2.Dialog.Close
-        width: 440
-        height: 360
+    function runIo(cmd, cb) {
+        if (cb) _ioCallbacks[cmd] = cb
+        ioExec.connectSource(cmd)
+    }
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 8
+    readonly property var backupSchema: ({
+        glassTheme: "number",
+        backgroundStyle: "number",
+        useCustomBgColors: "boolean",
+        darkBgColor: "string",
+        lightBgColor: "string",
+        glassOpacity: "number",
+        blurAmount: "number",
+        cornerRadius: "number",
+        gridDensity: "number",
+        popupWidth: "number",
+        popupHeight: "number",
+        popupAlign: "number",
+        popupCorner: "number",
+        popupGap: "number",
+        popupOffsetX: "number",
+        appFolders: "string",
+        webSearchEngine: "number",
+        customSearchUrl: "string",
+        showPlacesBar: "boolean",
+        placesShowHome: "boolean",
+        placesShowDownloads: "boolean",
+        placesShowDocuments: "boolean",
+        placesShowDesktop: "boolean",
+        placesShowTerminal: "boolean",
+        placesShowFileManager: "boolean",
+        showNewAppBadges: "boolean",
+        confirmPowerActions: "boolean"
+    })
 
-            QQC2.Label {
-                Layout.fillWidth: true
-                text: i18n("Mevcut ayarlarınızı kopyalayabilir veya daha önce aldığınız JSON yedeğini yapıştırıp uygulayabilirsiniz.")
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
+    function buildBackupJson() {
+        const c = Plasmoid.configuration
+        const settings = {}
+        const keys = Object.keys(backupSchema)
+        for (let i = 0; i < keys.length; i++) {
+            settings[keys[i]] = c[keys[i]]
+        }
+        return JSON.stringify({
+            schemaVersion: 1,
+            app: "com.github.sirius.kglassappstarter",
+            exportedAt: new Date().toISOString(),
+            settings: settings
+        }, null, 2)
+    }
+
+    // Atomik şema doğrulamalı geri yükleme: geçersiz dosyada hiçbir ayar değiştirilmez
+    function validateAndApplyBackup(rawText) {
+        try {
+            const parsed = JSON.parse(rawText)
+            if (!parsed || typeof parsed !== "object") {
+                backupIsError = true
+                backupMessage = i18n("Geçersiz JSON dosyası.")
+                return false
+            }
+            if (parsed.schemaVersion !== 1 || !parsed.settings || typeof parsed.settings !== "object") {
+                backupIsError = true
+                backupMessage = i18n("Desteklenmeyen yedek şeması (schemaVersion: 1 bekleniyor).")
+                return false
             }
 
-            QQC2.ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                QQC2.TextArea {
-                    id: backupTextArea
-                    font.family: "monospace"
-                    font.pixelSize: 11
-                    wrapMode: TextEdit.WrapAnywhere
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                QQC2.Button {
-                    text: i18n("Panoya Kopyala")
-                    icon.name: "edit-copy"
-                    onClicked: {
-                        backupTextArea.selectAll()
-                        backupTextArea.copy()
-                        generalPage.backupStatus = i18n("JSON yedeği panoya kopyalandı.")
+            const src = parsed.settings
+            const validated = {}
+            const keys = Object.keys(backupSchema)
+            let count = 0
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i]
+                if (src[k] !== undefined) {
+                    if (typeof src[k] !== backupSchema[k]) {
+                        backupIsError = true
+                        backupMessage = i18n("'%1' alanı için geçersiz veri tipi; mevcut ayarlar korundu.", k)
+                        return false
                     }
+                    validated[k] = src[k]
+                    count += 1
                 }
-
-                QQC2.Button {
-                    text: i18n("JSON Uygula")
-                    icon.name: "dialog-ok-apply"
-                    onClicked: generalPage.applyBackupJson(backupTextArea.text)
-                }
-
-                Item { Layout.fillWidth: true }
+            }
+            if (count === 0) {
+                backupIsError = true
+                backupMessage = i18n("Yedek dosyasında uygulanabilir ayar bulunamadı.")
+                return false
             }
 
-            QQC2.Label {
-                Layout.fillWidth: true
-                visible: generalPage.backupStatus.length > 0
-                text: generalPage.backupStatus
-                font.pixelSize: 11
-                wrapMode: Text.WordWrap
+            const c = Plasmoid.configuration
+            const applyKeys = Object.keys(validated)
+            for (let i = 0; i < applyKeys.length; i++) {
+                c[applyKeys[i]] = validated[applyKeys[i]]
             }
+            backupIsError = false
+            backupMessage = i18n("%1 ayar başarıyla geri yüklendi.", applyKeys.length)
+            return true
+        } catch (e) {
+            backupIsError = true
+            backupMessage = i18n("JSON ayrıştırılamadı; mevcut ayarlar değiştirilmedi.")
+            return false
         }
     }
 
@@ -147,6 +173,47 @@ KCM.SimpleKCM {
             if (iconName && iconName.length > 0) {
                 generalPage.cfg_icon = iconName
             }
+        }
+    }
+
+    FileDialog {
+        id: exportDialog
+        title: i18n("Ayarları JSON Olarak Dışa Aktar")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: [i18n("JSON Dosyaları (*.json)")]
+        onAccepted: {
+            const path = generalPage.urlToLocalPath(selectedFile)
+            const b64 = Qt.btoa(unescape(encodeURIComponent(generalPage.buildBackupJson())))
+            const cmd = "printf '%s' " + generalPage.shq(b64) + " | base64 -d > " + generalPage.shq(path)
+            generalPage.runIo(cmd, function (out, err, code) {
+                if (code === 0) {
+                    generalPage.backupIsError = false
+                    generalPage.backupMessage = i18n("Ayarlar dışa aktarıldı: %1", path)
+                } else {
+                    generalPage.backupIsError = true
+                    generalPage.backupMessage = i18n("Dosyaya yazılamadı: %1", err.trim())
+                }
+            })
+        }
+    }
+
+    FileDialog {
+        id: importDialog
+        title: i18n("JSON Yedeğinden Geri Yükle")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [i18n("JSON Dosyaları (*.json)")]
+        onAccepted: {
+            const path = generalPage.urlToLocalPath(selectedFile)
+            const cmd = "cat " + generalPage.shq(path)
+            generalPage.runIo(cmd, function (out, err, code) {
+                if (code !== 0 || !out) {
+                    generalPage.backupIsError = true
+                    generalPage.backupMessage = i18n("Yedek dosyası okunamadı.")
+                    return
+                }
+                generalPage.validateAndApplyBackup(out)
+            })
         }
     }
 
@@ -202,6 +269,11 @@ KCM.SimpleKCM {
             text: i18n("Varsayılan olarak liste görünümünde aç")
         }
 
+        QQC2.CheckBox {
+            id: newBadgesCheck
+            text: i18n("Yeni kurulan uygulamalarda 'Yeni' rozeti göster")
+        }
+
         QQC2.ComboBox {
             id: appNameFormatCombo
             Kirigami.FormData.label: i18n("Uygulama Adı Biçimi:")
@@ -228,18 +300,13 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: showRecentCheck
-            Kirigami.FormData.label: i18n("Önerilenler:")
-            text: i18n("Önerilen dosyaları göster")
-        }
-
-        QQC2.CheckBox {
-            id: showPlacesCheck
-            text: i18n("Sık kullanılan klasörler (Yerler) şeridini göster")
+            Kirigami.FormData.label: i18n("Son Kullanılanlar:")
+            text: i18n("Son/sık kullanılan dosyaları göster")
         }
 
         QQC2.ComboBox {
             id: recentOrderingCombo
-            Kirigami.FormData.label: i18n("Önerilenler Sıralaması:")
+            Kirigami.FormData.label: i18n("Dosya Geçmişi Sıralaması:")
             enabled: showRecentCheck.checked
             model: [
                 i18n("Son Kullanılanlar"),
@@ -253,6 +320,36 @@ KCM.SimpleKCM {
             enabled: showRecentCheck.checked
             from: 1
             to: 8
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Hızlı Yerler Çubuğu")
+        }
+
+        QQC2.CheckBox {
+            id: showPlacesCheck
+            Kirigami.FormData.label: i18n("Hızlı Yerler:")
+            text: i18n("Hızlı yerler ve araçlar çubuğunu göster")
+        }
+
+        GridLayout {
+            columns: 3
+            columnSpacing: 12
+            rowSpacing: 4
+            enabled: showPlacesCheck.checked
+
+            QQC2.CheckBox { id: pHomeCheck; text: i18n("Ev") }
+            QQC2.CheckBox { id: pDownloadsCheck; text: i18n("İndirilenler") }
+            QQC2.CheckBox { id: pDocsCheck; text: i18n("Belgeler") }
+            QQC2.CheckBox { id: pDesktopCheck; text: i18n("Masaüstü") }
+            QQC2.CheckBox { id: pTermCheck; text: i18n("Terminal") }
+            QQC2.CheckBox { id: pFmCheck; text: i18n("Dosya Yöneticisi") }
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: i18n("Alt Çubuk ve Yedekleme")
         }
 
         QQC2.CheckBox {
@@ -278,18 +375,27 @@ KCM.SimpleKCM {
         }
 
         RowLayout {
-            Kirigami.FormData.label: i18n("Yedekleme:")
+            Kirigami.FormData.label: i18n("Ayar Yedekleme:")
             spacing: 8
 
             QQC2.Button {
-                text: i18n("Ayarları Dışa / İçe Aktar (JSON)...")
+                text: i18n("Yedekle (Dışa Aktar)...")
                 icon.name: "document-save"
-                onClicked: {
-                    generalPage.backupStatus = ""
-                    backupTextArea.text = generalPage.buildBackupJson()
-                    backupDialog.open()
-                }
+                onClicked: exportDialog.open()
             }
+
+            QQC2.Button {
+                text: i18n("Geri Yükle (İçe Aktar)...")
+                icon.name: "document-open"
+                onClicked: importDialog.open()
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: generalPage.backupMessage.length > 0
+            type: generalPage.backupIsError ? Kirigami.MessageType.Error : Kirigami.MessageType.Positive
+            text: generalPage.backupMessage
         }
     }
 }
