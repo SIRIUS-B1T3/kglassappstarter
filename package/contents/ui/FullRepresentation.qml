@@ -19,9 +19,27 @@ Item {
     readonly property int bgStyle: plasmoidRoot.bgStyle
     readonly property int shadowPad: bgStyle === 0 ? 0 : 12
 
-    // Dinamik yeniden boyutlandırma için canlı boyut durumu (bırakıldığında yapılandırmaya kaydedilir)
+    // Dinamik yeniden boyutlandırma için canlı boyut durumu
     property int liveWidth: Math.max(minBaseWidth, Math.min(maxBaseWidth, Plasmoid.configuration.popupWidth || 480))
     property int liveHeight: Math.max(minBaseHeight, Math.min(maxBaseHeight, Plasmoid.configuration.popupHeight || 592))
+
+    function applyLiveSize(newW, newH) {
+        const clampedW = Math.max(minBaseWidth, Math.min(maxBaseWidth, Math.round(newW)))
+        const clampedH = Math.max(minBaseHeight, Math.min(maxBaseHeight, Math.round(newH)))
+        liveWidth = clampedW
+        liveHeight = clampedH
+        const totalW = clampedW + shadowPad * 2
+        const totalH = clampedH + shadowPad * 2
+        fullRoot.width = totalW
+        fullRoot.height = totalH
+        plasmoidRoot.syncDialogSize(totalW, totalH)
+    }
+
+    function commitLiveSize() {
+        Plasmoid.configuration.popupWidth = liveWidth
+        Plasmoid.configuration.popupHeight = liveHeight
+        plasmoidRoot.positionDialog()
+    }
 
     Connections {
         target: Plasmoid.configuration
@@ -48,18 +66,18 @@ Item {
     Accessible.role: Accessible.Dialog
     Accessible.name: i18n("KGlass Uygulama Başlatıcı")
 
-    // Navigation state: false = Ana Ekran (Uygulamalar + Önerilenler), true = Tüm Uygulamalar
+    // Navigation state: false = Ana Ekran (Uygulamalar + Önerilenler + Son Kullanılanlar), true = Tüm Uygulamalar
     property bool showingAllApps: Plasmoid.configuration.defaultView === 1
     property string searchQuery: ""
     property alias menuOverlay: cardFrame
-    readonly property bool hasOpenMenu: sharedGlassMenu.visible
+    readonly property bool hasOpenMenu: sharedGlassMenu.isOpen
 
     function showGlassMenu(anchorItem, itemsList, preferAbove) {
         sharedGlassMenu.openMenu(anchorItem, itemsList, !!preferAbove)
     }
 
     function closeGlassMenu() {
-        if (sharedGlassMenu.visible) {
+        if (sharedGlassMenu.isOpen) {
             sharedGlassMenu.close()
         }
     }
@@ -78,7 +96,7 @@ Item {
     readonly property real glassAlpha: Math.max(0.45, Math.min(0.96, Plasmoid.configuration.glassOpacity))
     readonly property int cardRadius: bgStyle === 0 ? 12 : Plasmoid.configuration.cornerRadius
 
-    // Tema bazlı özelleştirilebilir arka plan rengi (Karanlık <-> Aydınlık anlık geçişli)
+    // Tema bazlı özelleştirilebilir arka plan rengi
     readonly property color resolvedBaseBg: {
         if (Plasmoid.configuration.useCustomBgColors) {
             const hex = isDarkGlass ? Plasmoid.configuration.darkBgColor : Plasmoid.configuration.lightBgColor
@@ -124,7 +142,6 @@ Item {
         ? Qt.rgba(1.0, 1.0, 1.0, 0.12)
         : Qt.rgba(1.0, 1.0, 1.0, 0.68)
 
-    // Kapanış ve yeniden açılışta güç menüsü, klasör ve görünüm durumlarını kesin sıfırla
     function resetTransientState() {
         closeGlassMenu()
         if (folderOverlay.isOpen) {
@@ -134,6 +151,7 @@ Item {
         searchBar.clearText()
         if (!Plasmoid.configuration.rememberLastView) {
             showingAllApps = (Plasmoid.configuration.defaultView === 1)
+            allAppsView.resetCategory()
         }
     }
 
@@ -159,10 +177,9 @@ Item {
         }
     }
 
-    // Katmanlı Escape yönetimi + herhangi bir tuşla arama (type-to-search)
     focus: true
     Keys.onEscapePressed: (event) => {
-        if (sharedGlassMenu.visible) {
+        if (sharedGlassMenu.isOpen) {
             sharedGlassMenu.close()
             event.accepted = true
         } else if (folderOverlay.isOpen) {
@@ -182,15 +199,14 @@ Item {
         }
     }
     Keys.onPressed: (event) => {
-        // Ctrl+1 .. Ctrl+9 ile ilk 9 sabit uygulamayı/klasörü anında başlat
         if ((event.modifiers & Qt.ControlModifier)
                 && event.key >= Qt.Key_1 && event.key <= Qt.Key_9
-                && !sharedGlassMenu.visible && !folderOverlay.isOpen) {
+                && !sharedGlassMenu.isOpen && !folderOverlay.isOpen) {
             pinnedGrid.launchQuickSlot(event.key - Qt.Key_1)
             event.accepted = true
             return
         }
-        if (!sharedGlassMenu.visible
+        if (!sharedGlassMenu.isOpen
                 && !folderOverlay.isOpen
                 && !searchBar.hasInputFocus
                 && event.text.length > 0
@@ -201,7 +217,7 @@ Item {
         }
     }
 
-    // Çerçevesiz modlarda yumuşak 5 katmanlı dış gölge (iç kısım saydam kalır, camı karartmaz)
+    // 5 katmanlı yumuşak dış gölge
     Repeater {
         model: fullRoot.shadowPad > 0 ? 5 : 0
         delegate: Rectangle {
@@ -245,7 +261,7 @@ Item {
             }
         }
 
-        // Stil 2: Gerçek duvar kağıdı bulanıklığı + anti-aliased yuvarlatılmış cam kart
+        // Stil 2: Gerçek duvar kağıdı bulanıklığı
         GlassBackground {
             anchors.fill: parent
             visible: fullRoot.bgStyle === 2
@@ -258,7 +274,7 @@ Item {
             blurAmount: Plasmoid.configuration.blurAmount
         }
 
-        // Kart içeriğini köşelerden pürüzsüz (4x MSAA) kırpmak için maske
+        // 4x MSAA yuvarlatılmış maske
         Rectangle {
             id: contentMask
             anchors.fill: parent
@@ -287,49 +303,38 @@ Item {
                 anchors.fill: parent
                 spacing: 0
 
-                // Top body (search + apps + recommended)
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.margins: 20
                     Layout.bottomMargin: 12
-                    spacing: 14
+                    spacing: 12
 
-                    // Top rounded search bar
+                    // Üst arama çubuğu
                     SearchBar {
                         id: searchBar
                         Layout.fillWidth: true
                         fullRoot: fullRoot
-                        onQueryEdited: (text) => {
-                            fullRoot.searchQuery = text
-                        }
+                        onQueryEdited: (text) => { fullRoot.searchQuery = text }
                         onEnterPressed: {
-                            if (fullRoot.searchQuery.trim().length > 0) {
-                                searchResultsView.triggerCurrent()
-                            }
+                            if (fullRoot.searchQuery.trim().length > 0) searchResultsView.triggerCurrent()
                         }
                         onDownPressed: {
-                            if (fullRoot.searchQuery.trim().length > 0) {
-                                searchResultsView.moveDown()
-                            } else if (fullRoot.showingAllApps) {
-                                allAppsView.focusList()
-                            } else {
-                                pinnedGrid.focusGrid()
-                            }
+                            if (fullRoot.searchQuery.trim().length > 0) searchResultsView.moveDown()
+                            else if (fullRoot.showingAllApps) allAppsView.focusList()
+                            else pinnedGrid.focusGrid()
                         }
                         onUpPressed: {
-                            if (fullRoot.searchQuery.trim().length > 0) {
-                                searchResultsView.moveUp()
-                            }
+                            if (fullRoot.searchQuery.trim().length > 0) searchResultsView.moveUp()
                         }
                     }
 
-                    // Dynamic middle content area
+                    // Orta içerik alanı
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
 
-                        // 1. Live Search Results View
+                        // 1. Canlı Arama Sonuçları
                         SearchResultsView {
                             id: searchResultsView
                             anchors.fill: parent
@@ -338,102 +343,122 @@ Item {
                             plasmoidRoot: fullRoot.plasmoidRoot
                         }
 
-                        // 2. Home View: Üstte "Uygulamalar" (klasörleme destekli), altta "Önerilenler"
-                        ColumnLayout {
-                            id: homeView
+                        // 2. Ana Ekran: Uygulamalar -> Önerilenler -> Son Kullanılanlar -> Yerler
+                        Flickable {
+                            id: homeFlickable
                             anchors.fill: parent
                             visible: fullRoot.searchQuery.trim().length === 0 && !fullRoot.showingAllApps
-                            spacing: 10
+                            clip: true
+                            interactive: pinnedGrid.dragFromGridIndex < 0 && contentHeight > height
+                            contentWidth: width
+                            contentHeight: homeView.implicitHeight + 6
+                            boundsBehavior: Flickable.StopAtBounds
 
-                            // Üst Bölüm Başlığı: Uygulamalar + Tüm Uygulamalar >
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 2
+                            QQC2.ScrollBar.vertical: GlassScrollBar {
+                                fullRoot: fullRoot
+                            }
 
-                                QQC2.Label {
-                                    text: i18n("Uygulamalar")
-                                    font.pixelSize: 15
-                                    font.weight: Font.DemiBold
-                                    color: fullRoot.primaryText
+                            ColumnLayout {
+                                id: homeView
+                                width: homeFlickable.width
+                                spacing: 12
+
+                                // Üst Bölüm Başlığı: Uygulamalar + Tüm Uygulamalar >
+                                RowLayout {
                                     Layout.fillWidth: true
-                                }
+                                    Layout.topMargin: 2
 
-                                // "Tüm Uygulamalar >" pill button
-                                Rectangle {
-                                    id: allAppsBtn
-                                    implicitWidth: allAppsBtnRow.implicitWidth + 20
-                                    implicitHeight: 30
-                                    radius: 10
-                                    antialiasing: true
-                                    color: allAppsMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg
-                                    border.width: 1
-                                    border.color: fullRoot.pillBorder
-
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: i18n("Tüm Uygulamalar")
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    RowLayout {
-                                        id: allAppsBtnRow
-                                        anchors.centerIn: parent
-                                        spacing: 4
-
-                                        QQC2.Label {
-                                            text: i18n("Tüm Uygulamalar")
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                            color: fullRoot.primaryText
-                                        }
-
-                                        Kirigami.Icon {
-                                            source: "arrow-right"
-                                            implicitWidth: 12
-                                            implicitHeight: 12
-                                            color: fullRoot.secondaryText
-                                        }
+                                    QQC2.Label {
+                                        text: i18n("Uygulamalar")
+                                        font.pixelSize: 15
+                                        font.weight: Font.DemiBold
+                                        color: fullRoot.primaryText
+                                        Layout.fillWidth: true
                                     }
 
-                                    MouseArea {
-                                        id: allAppsMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: fullRoot.showingAllApps = true
+                                    Rectangle {
+                                        id: allAppsBtn
+                                        implicitWidth: allAppsBtnRow.implicitWidth + 20
+                                        implicitHeight: 30
+                                        radius: 10
+                                        antialiasing: true
+                                        color: allAppsMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg
+                                        border.width: 1
+                                        border.color: fullRoot.pillBorder
+
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: i18n("Tüm Uygulamalar")
+
+                                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                                        RowLayout {
+                                            id: allAppsBtnRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            QQC2.Label {
+                                                text: i18n("Tüm Uygulamalar")
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                                color: fullRoot.primaryText
+                                            }
+
+                                            Kirigami.Icon {
+                                                source: "arrow-right"
+                                                implicitWidth: 12
+                                                implicitHeight: 12
+                                                color: fullRoot.secondaryText
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: allAppsMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: fullRoot.showingAllApps = true
+                                        }
                                     }
                                 }
-                            }
 
-                            // Duyarlı Uygulamalar ve Klasörler Izgarası
-                            PinnedAppsGrid {
-                                id: pinnedGrid
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                fullRoot: fullRoot
-                                plasmoidRoot: fullRoot.plasmoidRoot
-                                onOpenFolderRequested: (id, name, apps, colorHex) => {
-                                    folderOverlay.openFolder(id, name, apps, colorHex)
+                                // 2B Sürükle-Bırak Klasörlemeli Uygulamalar Izgarası
+                                PinnedAppsGrid {
+                                    id: pinnedGrid
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: implicitHeight
+                                    fullRoot: fullRoot
+                                    plasmoidRoot: fullRoot.plasmoidRoot
+                                    onOpenFolderRequested: (id, name, apps, colorHex) => {
+                                        folderOverlay.openFolder(id, name, apps, colorHex)
+                                    }
                                 }
-                            }
 
-                            // Alt Bölüm: "Önerilenler" (Son / Sık Kullanılanlar)
-                            RecentFilesSection {
-                                Layout.fillWidth: true
-                                visible: Plasmoid.configuration.showRecentFiles
-                                fullRoot: fullRoot
-                                plasmoidRoot: fullRoot.plasmoidRoot
-                            }
+                                // Özgün "Önerilenler" Bölümü (bağlamsal önerilen uygulamalar)
+                                RecommendedAppsSection {
+                                    Layout.fillWidth: true
+                                    fullRoot: fullRoot
+                                    plasmoidRoot: fullRoot.plasmoidRoot
+                                }
 
-                            // Sık Kullanılan Klasörler / Yerler Hızlı Erişim Şeridi
-                            PlacesBar {
-                                Layout.fillWidth: true
-                                visible: Plasmoid.configuration.showPlacesBar
-                                fullRoot: fullRoot
-                                plasmoidRoot: fullRoot.plasmoidRoot
+                                // Özgün "Son / Sık Kullanılanlar" Bölümü (dosya geçmişi)
+                                RecentFilesSection {
+                                    Layout.fillWidth: true
+                                    visible: Plasmoid.configuration.showRecentFiles
+                                    fullRoot: fullRoot
+                                    plasmoidRoot: fullRoot.plasmoidRoot
+                                }
+
+                                // Yerler Hızlı Erişim Şeridi
+                                PlacesBar {
+                                    Layout.fillWidth: true
+                                    visible: Plasmoid.configuration.showPlacesBar
+                                    fullRoot: fullRoot
+                                    plasmoidRoot: fullRoot.plasmoidRoot
+                                }
                             }
                         }
 
-                        // 3. All Applications View (Doğrudan uygulamalar listesi)
+                        // 3. Kategorili Tüm Uygulamalar Görünümü
                         AllAppsView {
                             id: allAppsView
                             anchors.fill: parent
@@ -445,7 +470,7 @@ Item {
                     }
                 }
 
-                // Bottom Footer Bar (User avatar + name on left; Power & Settings on right)
+                // Alt Çubuk
                 FooterBar {
                     Layout.fillWidth: true
                     fullRoot: fullRoot
@@ -475,123 +500,117 @@ Item {
             }
         }
 
-        // Ortak buzlu cam bağlam & güç menüsü (kart üzerinde doğru konumda yüzer)
+        // Ortak buzlu cam bağlam & güç menüsü (z: 70, mapToGlobal tabanlı kesin konum)
         GlassMenu {
             id: sharedGlassMenu
             fullRoot: fullRoot
         }
 
-        // ── Kenar ve Köşe Dinamik Yeniden Boyutlandırma Tutamaçları ──
+        // ── 8 Yönlü Dinamik Yeniden Boyutlandırma Tutamaçları (z: 90, en üst katman) ──
         // Sağ kenar
         MouseArea {
+            z: 90
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.topMargin: 14
-            anchors.bottomMargin: 14
-            width: 7
+            anchors.topMargin: 18
+            anchors.bottomMargin: 18
+            width: 10
+            preventStealing: true
             cursorShape: Qt.SizeHorCursor
-            property real startGlobalX: 0
+            property real startX: 0
             property int startW: 0
             onPressed: (mouse) => {
-                startGlobalX = mapToGlobal(mouse.x, mouse.y).x
+                startX = mapToGlobal(mouse.x, mouse.y).x
                 startW = fullRoot.liveWidth
             }
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
-                const dx = mapToGlobal(mouse.x, mouse.y).x - startGlobalX
-                fullRoot.liveWidth = Math.max(fullRoot.minBaseWidth, Math.min(fullRoot.maxBaseWidth, Math.round(startW + dx)))
+                fullRoot.applyLiveSize(startW + (mapToGlobal(mouse.x, mouse.y).x - startX), fullRoot.liveHeight)
             }
-            onReleased: {
-                Plasmoid.configuration.popupWidth = fullRoot.liveWidth
-                plasmoidRoot.positionDialog()
-            }
+            onReleased: fullRoot.commitLiveSize()
         }
 
         // Sol kenar
         MouseArea {
+            z: 90
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.topMargin: 14
-            anchors.bottomMargin: 14
-            width: 7
+            anchors.topMargin: 18
+            anchors.bottomMargin: 18
+            width: 10
+            preventStealing: true
             cursorShape: Qt.SizeHorCursor
-            property real startGlobalX: 0
+            property real startX: 0
             property int startW: 0
             onPressed: (mouse) => {
-                startGlobalX = mapToGlobal(mouse.x, mouse.y).x
+                startX = mapToGlobal(mouse.x, mouse.y).x
                 startW = fullRoot.liveWidth
             }
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
-                const dx = startGlobalX - mapToGlobal(mouse.x, mouse.y).x
-                fullRoot.liveWidth = Math.max(fullRoot.minBaseWidth, Math.min(fullRoot.maxBaseWidth, Math.round(startW + dx)))
+                fullRoot.applyLiveSize(startW + (startX - mapToGlobal(mouse.x, mouse.y).x), fullRoot.liveHeight)
             }
-            onReleased: {
-                Plasmoid.configuration.popupWidth = fullRoot.liveWidth
-                plasmoidRoot.positionDialog()
-            }
+            onReleased: fullRoot.commitLiveSize()
         }
 
         // Üst kenar
         MouseArea {
+            z: 90
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            height: 7
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            height: 10
+            preventStealing: true
             cursorShape: Qt.SizeVerCursor
-            property real startGlobalY: 0
+            property real startY: 0
             property int startH: 0
             onPressed: (mouse) => {
-                startGlobalY = mapToGlobal(mouse.x, mouse.y).y
+                startY = mapToGlobal(mouse.x, mouse.y).y
                 startH = fullRoot.liveHeight
             }
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
-                const dy = startGlobalY - mapToGlobal(mouse.x, mouse.y).y
-                fullRoot.liveHeight = Math.max(fullRoot.minBaseHeight, Math.min(fullRoot.maxBaseHeight, Math.round(startH + dy)))
+                fullRoot.applyLiveSize(fullRoot.liveWidth, startH + (startY - mapToGlobal(mouse.x, mouse.y).y))
             }
-            onReleased: {
-                Plasmoid.configuration.popupHeight = fullRoot.liveHeight
-                plasmoidRoot.positionDialog()
-            }
+            onReleased: fullRoot.commitLiveSize()
         }
 
         // Alt kenar
         MouseArea {
+            z: 90
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            height: 7
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            height: 10
+            preventStealing: true
             cursorShape: Qt.SizeVerCursor
-            property real startGlobalY: 0
+            property real startY: 0
             property int startH: 0
             onPressed: (mouse) => {
-                startGlobalY = mapToGlobal(mouse.x, mouse.y).y
+                startY = mapToGlobal(mouse.x, mouse.y).y
                 startH = fullRoot.liveHeight
             }
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
-                const dy = mapToGlobal(mouse.x, mouse.y).y - startGlobalY
-                fullRoot.liveHeight = Math.max(fullRoot.minBaseHeight, Math.min(fullRoot.maxBaseHeight, Math.round(startH + dy)))
+                fullRoot.applyLiveSize(fullRoot.liveWidth, startH + (mapToGlobal(mouse.x, mouse.y).y - startY))
             }
-            onReleased: {
-                Plasmoid.configuration.popupHeight = fullRoot.liveHeight
-                plasmoidRoot.positionDialog()
-            }
+            onReleased: fullRoot.commitLiveSize()
         }
 
         // Sağ-Üst köşe
         MouseArea {
+            z: 95
             anchors.top: parent.top
             anchors.right: parent.right
-            width: 14
-            height: 14
+            width: 18
+            height: 18
+            preventStealing: true
             cursorShape: Qt.SizeBDiagCursor
             property point startPt: Qt.point(0, 0)
             property int startW: 0
@@ -604,22 +623,19 @@ Item {
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
                 const cur = mapToGlobal(mouse.x, mouse.y)
-                fullRoot.liveWidth = Math.max(fullRoot.minBaseWidth, Math.min(fullRoot.maxBaseWidth, Math.round(startW + (cur.x - startPt.x))))
-                fullRoot.liveHeight = Math.max(fullRoot.minBaseHeight, Math.min(fullRoot.maxBaseHeight, Math.round(startH + (startPt.y - cur.y))))
+                fullRoot.applyLiveSize(startW + (cur.x - startPt.x), startH + (startPt.y - cur.y))
             }
-            onReleased: {
-                Plasmoid.configuration.popupWidth = fullRoot.liveWidth
-                Plasmoid.configuration.popupHeight = fullRoot.liveHeight
-                plasmoidRoot.positionDialog()
-            }
+            onReleased: fullRoot.commitLiveSize()
         }
 
-        // Sağ-Alt köşe
+        // Sol-Üst köşe
         MouseArea {
-            anchors.bottom: parent.bottom
-            anchors.right: parent.right
-            width: 14
-            height: 14
+            z: 95
+            anchors.top: parent.top
+            anchors.left: parent.left
+            width: 18
+            height: 18
+            preventStealing: true
             cursorShape: Qt.SizeFDiagCursor
             property point startPt: Qt.point(0, 0)
             property int startW: 0
@@ -632,14 +648,59 @@ Item {
             onPositionChanged: (mouse) => {
                 if (!(mouse.buttons & Qt.LeftButton)) return
                 const cur = mapToGlobal(mouse.x, mouse.y)
-                fullRoot.liveWidth = Math.max(fullRoot.minBaseWidth, Math.min(fullRoot.maxBaseWidth, Math.round(startW + (cur.x - startPt.x))))
-                fullRoot.liveHeight = Math.max(fullRoot.minBaseHeight, Math.min(fullRoot.maxBaseHeight, Math.round(startH + (cur.y - startPt.y))))
+                fullRoot.applyLiveSize(startW + (startPt.x - cur.x), startH + (startPt.y - cur.y))
             }
-            onReleased: {
-                Plasmoid.configuration.popupWidth = fullRoot.liveWidth
-                Plasmoid.configuration.popupHeight = fullRoot.liveHeight
-                plasmoidRoot.positionDialog()
+            onReleased: fullRoot.commitLiveSize()
+        }
+
+        // Sağ-Alt köşe
+        MouseArea {
+            z: 95
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            width: 18
+            height: 18
+            preventStealing: true
+            cursorShape: Qt.SizeFDiagCursor
+            property point startPt: Qt.point(0, 0)
+            property int startW: 0
+            property int startH: 0
+            onPressed: (mouse) => {
+                startPt = mapToGlobal(mouse.x, mouse.y)
+                startW = fullRoot.liveWidth
+                startH = fullRoot.liveHeight
             }
+            onPositionChanged: (mouse) => {
+                if (!(mouse.buttons & Qt.LeftButton)) return
+                const cur = mapToGlobal(mouse.x, mouse.y)
+                fullRoot.applyLiveSize(startW + (cur.x - startPt.x), startH + (cur.y - startPt.y))
+            }
+            onReleased: fullRoot.commitLiveSize()
+        }
+
+        // Sol-Alt köşe
+        MouseArea {
+            z: 95
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            width: 18
+            height: 18
+            preventStealing: true
+            cursorShape: Qt.SizeBDiagCursor
+            property point startPt: Qt.point(0, 0)
+            property int startW: 0
+            property int startH: 0
+            onPressed: (mouse) => {
+                startPt = mapToGlobal(mouse.x, mouse.y)
+                startW = fullRoot.liveWidth
+                startH = fullRoot.liveHeight
+            }
+            onPositionChanged: (mouse) => {
+                if (!(mouse.buttons & Qt.LeftButton)) return
+                const cur = mapToGlobal(mouse.x, mouse.y)
+                fullRoot.applyLiveSize(startW + (startPt.x - cur.x), startH + (cur.y - startPt.y))
+            }
+            onReleased: fullRoot.commitLiveSize()
         }
     }
 }

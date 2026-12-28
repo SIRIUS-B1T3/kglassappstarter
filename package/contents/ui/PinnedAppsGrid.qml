@@ -5,16 +5,14 @@ import QtQml
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 
-// Duyarlı "Uygulamalar" ızgarası: sürükle-bırak ile klasör oluşturma, gruba ekleme ve yeniden sıralama
-ColumnLayout {
+// Duyarlı 2B "Uygulamalar" ızgarası: tüm satır ve sütunlar arası akıcı animasyonlu sürükle-bırak klasörleme
+Item {
     id: gridRoot
 
     required property Item fullRoot
     required property PlasmoidItem plasmoidRoot
 
     signal openFolderRequested(string folderId, string folderName, var folderApps, string folderColor)
-
-    spacing: 6
 
     readonly property var activeModel: {
         if (plasmoidRoot.favoritesModel.count > 0) {
@@ -33,6 +31,15 @@ ColumnLayout {
     property int dragFromGridIndex: -1
     property int dragTargetGridIndex: -1
     property string dragDropMode: "" // "group" | "reorder"
+    property string dragGhostTitle: ""
+    property var dragGhostIcon: ""
+    property real dragGhostX: 0
+    property real dragGhostY: 0
+
+    readonly property int gridColumns: Math.max(3, Math.floor(width / 104))
+    readonly property int rowHeight: Plasmoid.configuration.showAppSubtitles ? 96 : 86
+    readonly property int rowCount: Math.max(1, Math.ceil(displayModel.count / gridColumns))
+    implicitHeight: Math.min(260, rowCount * rowHeight)
 
     function parseFolders() {
         try {
@@ -84,9 +91,8 @@ ColumnLayout {
     function createFolder(favIdA, favIdB) {
         if (!favIdA || !favIdB || favIdA === favIdB) return
         const next = folders.slice()
-        const newId = "folder_" + Date.now()
         next.push({
-            id: newId,
+            id: "folder_" + Date.now(),
             name: i18n("Yeni Klasör"),
             color: "",
             apps: [favIdA, favIdB]
@@ -145,23 +151,13 @@ ColumnLayout {
         saveFolders(next)
     }
 
-    function launchQuickSlot(slotIndex) {
-        if (slotIndex < 0 || slotIndex >= displayModel.count) return
-        const item = displayModel.get(slotIndex)
-        if (!item) return
-        if (item.itemType === "folder") {
-            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "")
-        } else {
-            launchByRowOrFavId(item.sourceRow, item.favoriteId)
-        }
-    }
-
     function ungroupFolder(folderId) {
         const next = folders.filter(function (f) { return f.id !== folderId })
         saveFolders(next)
     }
 
     function launchByRowOrFavId(sourceRow, favId) {
+        if (!activeModel) return
         if (sourceRow >= 0 && sourceRow < activeModel.count) {
             activeModel.trigger(sourceRow, "", null)
             plasmoidRoot.closeLauncher()
@@ -171,6 +167,17 @@ ColumnLayout {
         if (entry && entry.sourceRow >= 0) {
             activeModel.trigger(entry.sourceRow, "", null)
             plasmoidRoot.closeLauncher()
+        }
+    }
+
+    function launchQuickSlot(slotIndex) {
+        if (slotIndex < 0 || slotIndex >= displayModel.count) return
+        const item = displayModel.get(slotIndex)
+        if (!item) return
+        if (item.itemType === "folder") {
+            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "")
+        } else {
+            launchByRowOrFavId(item.sourceRow, item.favoriteId)
         }
     }
 
@@ -196,7 +203,6 @@ ColumnLayout {
             }
         }
 
-        // Önce klasörler
         for (let i = 0; i < validFolders.length; i++) {
             const vf = validFolders[i]
             displayModel.append({
@@ -210,7 +216,6 @@ ColumnLayout {
             })
         }
 
-        // Ardından klasörlenmemiş uygulamalar
         const total = Math.min(sourceCache.count, maxVisibleItems + Object.keys(groupedIds).length)
         for (let i = 0; i < total && displayModel.count < maxVisibleItems; i++) {
             const entry = sourceCache.objectAt(i)
@@ -282,9 +287,7 @@ ColumnLayout {
             {
                 text: i18n("Aç"),
                 icon: "system-run",
-                callback: function () {
-                    gridRoot.launchByRowOrFavId(sourceRow, favId)
-                }
+                callback: function () { gridRoot.launchByRowOrFavId(sourceRow, favId) }
             }
         ]
 
@@ -294,11 +297,8 @@ ColumnLayout {
                 text: pinned ? i18n("Uygulamalardan Kaldır") : i18n("Uygulamalara Sabitle"),
                 icon: pinned ? "window-unpin" : "pin",
                 callback: function () {
-                    if (pinned) {
-                        plasmoidRoot.favoritesModel.removeFavorite(favId)
-                    } else {
-                        plasmoidRoot.favoritesModel.addFavorite(favId, -1)
-                    }
+                    if (pinned) plasmoidRoot.favoritesModel.removeFavorite(favId)
+                    else plasmoidRoot.favoritesModel.addFavorite(favId, -1)
                 }
             })
         }
@@ -327,10 +327,7 @@ ColumnLayout {
             for (let i = 0; i < nativeActions.length; i++) {
                 const act = nativeActions[i]
                 if (!act) continue
-                if (act.type === "separator") {
-                    items.push({ separator: true })
-                    continue
-                }
+                if (act.type === "separator") { items.push({ separator: true }); continue }
                 if (act.actionId === "_kicker_favorite_remove" || act.actionId === "_kicker_favorite_add") continue
                 const aId = act.actionId || ""
                 const aArg = act.actionArgument
@@ -360,54 +357,31 @@ ColumnLayout {
             {
                 text: i18n("Klasörü Dağıt"),
                 icon: "edit-delete",
-                callback: function () {
-                    gridRoot.ungroupFolder(folderId)
-                }
+                callback: function () { gridRoot.ungroupFolder(folderId) }
             }
         ], false)
     }
 
-    // Favoriler boşken kullanıcıya yönlendirme şeridi
-    Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: hintLabel.implicitHeight + 10
-        radius: 10
-        antialiasing: true
-        visible: !gridRoot.isFavoritesSource
-        color: fullRoot.pillBg
-        border.width: 1
-        border.color: fullRoot.pillBorder
-
-        QQC2.Label {
-            id: hintLabel
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            verticalAlignment: Text.AlignVCenter
-            text: i18n("Sabitlenmiş uygulama yok; sık kullanılanlar gösteriliyor. Sürükleyerek klasör oluşturabilirsiniz.")
-            font.pixelSize: 11
-            color: fullRoot.secondaryText
-            elide: Text.ElideRight
-        }
-    }
-
     GridView {
         id: appGrid
-        Layout.fillWidth: true
-        Layout.fillHeight: true
+        anchors.fill: parent
         clip: true
+        // Sürükleme sırasında Flickable dikey kaydırmayı çalmasın -> tüm satırlar arası 2B sürükleme sorunsuz çalışır
+        interactive: gridRoot.dragFromGridIndex < 0
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
 
-        // Pencere genişliğine göre duyarlı sütun sayısı (380px -> 3 sütun, 480px -> 4 sütun, 640px -> 6 sütun)
-        readonly property int columns: Math.max(3, Math.floor(width / 104))
+        readonly property int columns: gridRoot.gridColumns
         cellWidth: Math.floor(width / columns)
-        cellHeight: Plasmoid.configuration.showAppSubtitles ? 96 : 86
+        cellHeight: gridRoot.rowHeight
 
         model: displayModel
 
         displaced: Transition {
-            NumberAnimation { properties: "x,y"; duration: 180; easing.type: Easing.OutCubic }
+            NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
+        }
+        move: Transition {
+            NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
         }
 
         QQC2.ScrollBar.vertical: GlassScrollBar {
@@ -463,7 +437,9 @@ ColumnLayout {
             readonly property var folderPreviewApps: isFolder ? gridRoot.getFolderApps(folderId) : []
 
             readonly property bool isCurrent: appGrid.activeFocus && appGrid.currentIndex === index
+            readonly property bool isBeingDragged: gridRoot.dragFromGridIndex === index
             readonly property bool isDropTarget: gridRoot.dragFromGridIndex >= 0 && gridRoot.dragTargetGridIndex === index && gridRoot.dragFromGridIndex !== index
+            readonly property bool isMergeTarget: isDropTarget && (isFolder || gridRoot.dragDropMode === "group")
 
             function triggerActivate() {
                 if (isFolder) {
@@ -485,35 +461,39 @@ ColumnLayout {
                 id: tileBg
                 anchors.fill: parent
                 anchors.margins: 4
-                radius: 14
+                radius: tileWrapper.isMergeTarget ? 18 : 14
                 antialiasing: true
 
                 Accessible.role: Accessible.Button
                 Accessible.name: tileWrapper.title
                 Accessible.description: tileWrapper.subtitle
 
-                color: tileWrapper.isDropTarget
-                       ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.28 : 0.18)
-                       : (tileMouse.pressed
-                          ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.18)
-                          : (tileWrapper.isCurrent
-                             ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
-                             : (tileMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")))
-                border.width: tileWrapper.isDropTarget ? 2 : 0
+                color: tileWrapper.isMergeTarget
+                       ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.34 : 0.22)
+                       : (tileWrapper.isDropTarget
+                          ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.18 : 0.12)
+                          : (tileMouse.pressed
+                             ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.18)
+                             : (tileWrapper.isCurrent
+                                ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
+                                : (tileMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"))))
+                border.width: tileWrapper.isMergeTarget ? 2 : (tileWrapper.isDropTarget ? 1 : 0)
                 border.color: fullRoot.accentColor
-                opacity: gridRoot.dragFromGridIndex === tileWrapper.index ? 0.45 : 1.0
-                scale: tileWrapper.isDropTarget ? 1.06 : (tileMouse.pressed ? 0.95 : (tileMouse.containsMouse ? 1.03 : 1.0))
+                opacity: tileWrapper.isBeingDragged ? 0.28 : 1.0
+                scale: tileWrapper.isMergeTarget
+                       ? 1.09
+                       : (tileWrapper.isBeingDragged ? 0.90 : (tileMouse.pressed ? 0.95 : (tileMouse.containsMouse ? 1.03 : 1.0)))
 
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: 140 } }
+                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
+                Behavior on opacity { NumberAnimation { duration: 140 } }
 
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 6
                     spacing: 4
 
-                    // Tekil uygulama simgesi
                     Kirigami.Icon {
                         visible: !tileWrapper.isFolder
                         Layout.alignment: Qt.AlignHCenter
@@ -522,7 +502,6 @@ ColumnLayout {
                         source: tileWrapper.appIconSource
                     }
 
-                    // Klasör 2x2 mini simge önizleme rozeti (özel klasör rengi destekli)
                     Rectangle {
                         visible: tileWrapper.isFolder
                         Layout.alignment: Qt.AlignHCenter
@@ -586,6 +565,7 @@ ColumnLayout {
                     id: tileMouse
                     anchors.fill: parent
                     hoverEnabled: true
+                    preventStealing: !tileWrapper.isFolder
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: gridRoot.dragFromGridIndex >= 0 ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
@@ -603,23 +583,30 @@ ColumnLayout {
 
                     onPositionChanged: (mouse) => {
                         if (tileWrapper.isFolder || !(mouse.buttons & Qt.LeftButton)) return
-                        if (!dragging && (Math.abs(mouse.x - pressX) > 10 || Math.abs(mouse.y - pressY) > 10)) {
+                        if (!dragging && (Math.abs(mouse.x - pressX) > 8 || Math.abs(mouse.y - pressY) > 8)) {
                             dragging = true
                             gridRoot.dragFromGridIndex = tileWrapper.index
                             gridRoot.dragTargetGridIndex = tileWrapper.index
+                            gridRoot.dragGhostTitle = tileWrapper.title
+                            gridRoot.dragGhostIcon = tileWrapper.appIconSource
                         }
                         if (dragging) {
-                            const pt = tileMouse.mapToItem(appGrid, mouse.x, mouse.y)
-                            const targetIdx = appGrid.indexAt(pt.x + appGrid.contentX, pt.y + appGrid.contentY)
+                            // Ortak gridRoot kapsayıcısında 2B (X ve Y) hayalet simge konumu
+                            const ghostPt = tileMouse.mapToItem(gridRoot, mouse.x, mouse.y)
+                            gridRoot.dragGhostX = ghostPt.x - 42
+                            gridRoot.dragGhostY = ghostPt.y - 42
+
+                            // Tüm satır ve sütunlar boyunca 2B hedef tespiti
+                            const gridPt = tileMouse.mapToItem(appGrid, mouse.x, mouse.y)
+                            const targetIdx = appGrid.indexAt(gridPt.x + appGrid.contentX, gridPt.y + appGrid.contentY)
                             if (targetIdx >= 0 && targetIdx < displayModel.count) {
                                 gridRoot.dragTargetGridIndex = targetIdx
-                                // Hedef kutunun merkezine bırakılıyorsa klasör oluştur/ekle; kenarına bırakılıyorsa sırala
                                 const targetItem = appGrid.itemAtIndex(targetIdx)
                                 if (targetItem) {
                                     const localPt = tileMouse.mapToItem(targetItem, mouse.x, mouse.y)
                                     const dx = Math.abs(localPt.x - targetItem.width / 2)
                                     const dy = Math.abs(localPt.y - targetItem.height / 2)
-                                    gridRoot.dragDropMode = (dx < targetItem.width * 0.34 && dy < targetItem.height * 0.34)
+                                    gridRoot.dragDropMode = (dx < targetItem.width * 0.36 && dy < targetItem.height * 0.36)
                                                             ? "group" : "reorder"
                                 }
                             } else {
@@ -674,6 +661,52 @@ ColumnLayout {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // İmleci akıcı takip eden buzlu cam sürükleme önizlemesi (tüm satırların üzerinde z: 60)
+    Rectangle {
+        id: dragGhost
+        z: 60
+        x: gridRoot.dragGhostX
+        y: gridRoot.dragGhostY
+        width: 84
+        height: 84
+        radius: 16
+        antialiasing: true
+        visible: opacity > 0.01
+        opacity: gridRoot.dragFromGridIndex >= 0 ? 0.94 : 0.0
+        scale: gridRoot.dragFromGridIndex >= 0 ? 1.10 : 0.85
+        color: fullRoot.isDarkGlass
+               ? Qt.rgba(0.16, 0.19, 0.25, 0.92)
+               : Qt.rgba(0.98, 0.99, 1.0, 0.94)
+        border.width: 1
+        border.color: fullRoot.accentColor
+
+        Behavior on opacity { NumberAnimation { duration: 120 } }
+        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 4
+
+            Kirigami.Icon {
+                Layout.alignment: Qt.AlignHCenter
+                implicitWidth: 42
+                implicitHeight: 42
+                source: gridRoot.dragGhostIcon || "application-x-executable"
+            }
+
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: gridRoot.dragGhostTitle
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                color: fullRoot.primaryText
+                elide: Text.ElideRight
             }
         }
     }

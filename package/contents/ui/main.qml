@@ -26,14 +26,14 @@ PlasmoidItem {
     property var ownContent: null
     property bool dialogFailed: false
 
-    // Pinned / Favorite applications backed by KActivitiesStats
+    // Sabitlenmiş uygulamalar (KActivitiesStats)
     readonly property Kicker.KAStatsFavoritesModel favoritesModel: Kicker.KAStatsFavoritesModel {
         id: favModel
         enabled: true
         maxFavorites: Math.max(12, Plasmoid.configuration.maxPinnedApps)
     }
 
-    // Fallback popular/recent apps if user has no favorites pinned yet
+    // Önerilen / sık kullanılan uygulamalar (ayrı "Önerilenler" bölümü için)
     readonly property Kicker.RecentUsageModel recentAppsModel: Kicker.RecentUsageModel {
         id: recAppsModel
         shownItems: Kicker.RecentUsageModel.OnlyApps
@@ -43,20 +43,28 @@ PlasmoidItem {
         favoritesModel: favModel
     }
 
-    // All installed applications (strictly flat & alphabetically sorted, no category sub-entries)
-    readonly property Kicker.AppsModel allAppsModel: Kicker.AppsModel {
-        id: appsModel
+    // Kök uygulama ve kategori ağacı:
+    // row 0 -> "Tüm Uygulamalar" düz uygulama alt modeli (allAppsFlatModel)
+    // row 1..N -> her sistem kategorisi ve modelForRow(i) ile o kategorinin doğrudan çalıştırılabilir uygulamaları
+    readonly property Kicker.RootModel rootAppsModel: Kicker.RootModel {
+        id: rootModelObj
         autoPopulate: true
-        flat: true
-        sorted: true
-        showSeparators: false
-        showTopLevelItems: false
+        showAllApps: true
+        showAllAppsCategorized: false
+        showRecentApps: false
+        showRecentDocs: false
+        showRecentFolders: false
+        showPowerSession: false
+        showFavoritesPlaceholder: false
         appNameFormat: Plasmoid.configuration.appNameFormat
         appletInterface: root
         favoritesModel: favModel
     }
 
-    // Recently used / recommended documents ("Önerilenler")
+    // Arama ve düz liste için doğrudan tüm uygulamalar alt modeli (row 0)
+    readonly property var allAppsModel: rootModelObj.count > 0 ? rootModelObj.modelForRow(0) : null
+
+    // Son / Sık kullanılan dosyalar ("Son Kullanılanlar" bölümü için)
     readonly property Kicker.RecentUsageModel recentDocsModel: Kicker.RecentUsageModel {
         id: recDocsModel
         shownItems: Kicker.RecentUsageModel.OnlyDocs
@@ -65,12 +73,12 @@ PlasmoidItem {
                   : Kicker.RecentUsageModel.Recent
     }
 
-    // Menu editor launcher (kmenuedit)
+    // Menü düzenleyici (kmenuedit)
     readonly property Kicker.ProcessRunner processRunner: Kicker.ProcessRunner {
         id: procRunner
     }
 
-    // Hidden clipboard helper (URI / path kopyalamak için)
+    // Gizli pano yardımcısı
     TextEdit {
         id: clipboardHelper
         visible: false
@@ -107,7 +115,7 @@ PlasmoidItem {
 
     Component.onCompleted: refreshWallpaper()
 
-    // Meta / Alt+F1 kısayol tuşuyla tetiklenince çerçevesiz pencereyi aç/kapat
+    // Meta / Alt+F1 kısayol tuşuyla aç/kapat
     Connections {
         target: Plasmoid
         function onActivated() {
@@ -129,6 +137,14 @@ PlasmoidItem {
     function closeLauncher() {
         root.popupOpen = false
         root.expanded = false
+    }
+
+    // Yeniden boyutlandırma sırasında dialog pencere geometrisini doğrudan güncelle
+    function syncDialogSize(totalW, totalH) {
+        if (ownDialog) {
+            ownDialog.width = totalW
+            ownDialog.height = totalH
+        }
     }
 
     Component {
@@ -162,7 +178,6 @@ PlasmoidItem {
             let targetAnchorY = 0
 
             if (alignMode === 0) {
-                // Akıllı Otomatik: ekranın sol/orta/sağ bölgesine göre taşmadan hizala
                 if (loc === PlasmaCore.Types.LeftEdge || loc === PlasmaCore.Types.RightEdge) {
                     targetLeftX = btnCenterX - w / 2
                 } else if (btnCenterX > scrX + scrW * 0.65) {
@@ -173,16 +188,12 @@ PlasmoidItem {
                     targetLeftX = btnCenterX - w / 2
                 }
             } else if (alignMode === 1) {
-                // Sola Hizala
                 targetLeftX = pt.x
             } else if (alignMode === 2) {
-                // Panelde / Butonda Ortala
                 targetLeftX = btnCenterX - w / 2
             } else if (alignMode === 3) {
-                // Sağa Hizala
                 targetLeftX = pt.x + compactItem.width - w
             } else if (alignMode === 4) {
-                // Sabit ekran konumu (0..2 üst, 3..5 alt; 0/3 sol, 1/4 orta, 2/5 sağ)
                 const col = corner % 3
                 if (col === 0) targetLeftX = scrX + pad
                 else if (col === 1) targetLeftX = scrX + (scrW - w) / 2

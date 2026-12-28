@@ -73,8 +73,10 @@ ColumnLayout {
 
         QQC2.Label {
             Layout.fillWidth: true
-            text: i18n("Önerilenler")
-            font.pixelSize: 15
+            text: Plasmoid.configuration.recentOrdering === 1
+                  ? i18n("Sık Kullanılanlar")
+                  : i18n("Son Kullanılanlar")
+            font.pixelSize: 14
             font.weight: Font.DemiBold
             color: fullRoot.primaryText
         }

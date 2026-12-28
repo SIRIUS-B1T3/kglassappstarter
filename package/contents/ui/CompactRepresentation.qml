@@ -2,10 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
-import org.kde.plasma.components as PlasmaComponents
 import org.kde.kirigami as Kirigami
 
-// Standart 1:1 tam kare panel başlatıcı butonu — tüm hover/odak/aktif durumları Plasma teması tarafından yerel yönetilir
+// Standart 1:1 tam kare panel başlatıcı butonu — özel hover/aktif efekti içermez
 Item {
     id: compactRoot
 
@@ -13,7 +12,7 @@ Item {
 
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
-    // Panel yüksekliğine/genişliğine uyumlu kesin 1:1 kare boyutlandırma
+    // Panel kalınlığına uyumlu kesin 1:1 kare oran
     Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
     Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
     Layout.preferredWidth: isVertical ? width : height
@@ -24,7 +23,7 @@ Item {
     implicitWidth: Kirigami.Units.iconSizes.large
     implicitHeight: Kirigami.Units.iconSizes.large
 
-    // Wayland + X11 akıllı konum çıpası (PlasmaCore.Dialog.visualParent bunu kullanır)
+    // Wayland + X11 akıllı konum çıpası
     Item {
         id: popupAnchor
         x: 0
@@ -38,19 +37,19 @@ Item {
         plasmoidRoot.popupAnchorItem = popupAnchor
     }
 
-    PlasmaComponents.ToolButton {
-        id: launcherBtn
-        anchors.fill: parent
-        flat: true
-        checkable: false
-        display: PlasmaComponents.AbstractButton.IconOnly
-        icon.name: Plasmoid.configuration.icon || "start-here-kde-symbolic"
-        icon.width: Math.max(Kirigami.Units.iconSizes.small, Math.round(Math.min(width, height) * 0.72))
-        icon.height: icon.width
+    Kirigami.Icon {
+        anchors.centerIn: parent
+        width: Math.max(Kirigami.Units.iconSizes.small, Math.round(Math.min(parent.width, parent.height) * 0.78))
+        height: width
+        source: Plasmoid.configuration.icon || "start-here-kde-symbolic"
+        active: false
+    }
 
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
         Accessible.role: Accessible.Button
         Accessible.name: i18n("Uygulama Başlatıcı")
-
         onClicked: plasmoidRoot.toggleLauncher()
     }
 }

@@ -1,11 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
-import QtQml
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 
-// "Tüm Uygulamalar" görünümü: kategoriler yerine doğrudan alfabetik kurulu uygulamalar listelenir
+// "Tüm Uygulamalar" görünümü: her kategori başlığının altında o kategoriye ait doğrudan çalıştırılabilir uygulamalar
 ColumnLayout {
     id: allAppsRoot
 
@@ -14,79 +13,29 @@ ColumnLayout {
 
     signal backRequested()
 
+    // -1 = Tüm Kategoriler (bölümlere ayrılmış), >= 1 = belirli kategoriye odaklan
+    property int selectedCategoryRow: -1
     property bool isListView: Plasmoid.configuration.allAppsListView
-    property string activeJumpLetter: ""
-
-    readonly property var alphabetLetters: [
-        "A", "B", "C", "Ç", "D", "E", "F", "G", "H", "I", "İ",
-        "J", "K", "L", "M", "N", "O", "Ö", "P", "R", "S", "Ş",
-        "T", "U", "Ü", "V", "W", "Y", "Z"
-    ]
-
-    function normalizeLetter(ch) {
-        if (!ch) return ""
-        return String(ch).charAt(0).replace(/İ/g, "İ").toLocaleUpperCase("tr-TR")
-    }
-
-    function jumpToLetter(letter) {
-        activeJumpLetter = letter
-        const target = normalizeLetter(letter)
-        const count = appNamesCache.count
-        for (let i = 0; i < count; i++) {
-            const obj = appNamesCache.objectAt(i)
-            if (!obj || !obj.title) continue
-            const first = normalizeLetter(obj.title)
-            if (first === target || first.localeCompare(target, "tr") >= 0) {
-                if (isListView) {
-                    appsList.positionViewAtIndex(i, ListView.Beginning)
-                    appsList.currentIndex = i
-                } else {
-                    allAppsGrid.positionViewAtIndex(i, GridView.Beginning)
-                    allAppsGrid.currentIndex = i
-                }
-                return
-            }
-        }
-    }
-
-    Instantiator {
-        id: appNamesCache
-        model: plasmoidRoot.allAppsModel
-        delegate: QtObject {
-            required property var model
-            readonly property string title: model.display || ""
-        }
-    }
 
     spacing: 10
 
+    function resetCategory() {
+        selectedCategoryRow = -1
+        scrollArea.contentY = 0
+    }
+
     function focusList() {
-        if (isListView) {
-            if (appsList.count > 0 && appsList.currentIndex < 0) appsList.currentIndex = 0
-            appsList.forceActiveFocus()
-        } else {
-            if (allAppsGrid.count > 0 && allAppsGrid.currentIndex < 0) allAppsGrid.currentIndex = 0
-            allAppsGrid.forceActiveFocus()
-        }
+        scrollArea.forceActiveFocus()
     }
 
-    function launchAppRow(rowIndex, modelData) {
-        if (modelData && modelData.hasChildren === true) {
-            return
-        }
-        const ok = plasmoidRoot.allAppsModel.trigger(rowIndex, "", null)
-        if (ok !== false) {
-            plasmoidRoot.closeLauncher()
-        }
-    }
-
-    function openContextMenuFor(anchorItem, rowIndex, modelData) {
+    function openContextMenuFor(anchorItem, catModel, appRow, modelData) {
         const items = [
             {
                 text: i18n("Aç"),
                 icon: "system-run",
                 callback: function () {
-                    allAppsRoot.launchAppRow(rowIndex, modelData)
+                    catModel.trigger(appRow, "", null)
+                    plasmoidRoot.closeLauncher()
                 }
             }
         ]
@@ -107,7 +56,6 @@ ColumnLayout {
             })
         }
 
-        // Yerel KDE .desktop eylemleri
         const nativeActions = modelData.actionList
         if (nativeActions && nativeActions.length > 0) {
             items.push({ separator: true })
@@ -118,16 +66,14 @@ ColumnLayout {
                     items.push({ separator: true })
                     continue
                 }
-                if (act.actionId === "_kicker_favorite_remove" || act.actionId === "_kicker_favorite_add") {
-                    continue
-                }
+                if (act.actionId === "_kicker_favorite_remove" || act.actionId === "_kicker_favorite_add") continue
                 const aId = act.actionId || ""
                 const aArg = act.actionArgument
                 items.push({
                     text: act.text || "",
                     icon: act.icon || "",
                     callback: function () {
-                        plasmoidRoot.allAppsModel.trigger(rowIndex, aId, aArg)
+                        catModel.trigger(appRow, aId, aArg)
                         plasmoidRoot.closeLauncher()
                     }
                 })
@@ -147,7 +93,7 @@ ColumnLayout {
         fullRoot.showGlassMenu(anchorItem, items, false)
     }
 
-    // Header: Tüm Uygulamalar + Liste/Izgara geçişi + < Geri butonu
+    // Üst Başlık: Tüm Uygulamalar + Liste/Izgara geçişi + < Geri
     RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: 2
@@ -161,7 +107,6 @@ ColumnLayout {
             Layout.fillWidth: true
         }
 
-        // Izgara / Liste görünüm geçiş düğmesi
         Rectangle {
             implicitWidth: 30
             implicitHeight: 30
@@ -199,7 +144,6 @@ ColumnLayout {
             QQC2.ToolTip.text: allAppsRoot.isListView ? i18n("Izgara Görünümü") : i18n("Liste Görünümü")
         }
 
-        // < Geri butonu
         Rectangle {
             implicitWidth: backBtnRow.implicitWidth + 20
             implicitHeight: 30
@@ -245,348 +189,355 @@ ColumnLayout {
         }
     }
 
-    // Uygulamalar + Sağda Alfabetik Hızlı Atlama Şeridi (A–Z)
-    RowLayout {
+    // Yatay Kategori Filtre Şeridi ("Tümü" + sistem kategorileri)
+    Flickable {
+        id: categoryStrip
         Layout.fillWidth: true
-        Layout.fillHeight: true
-        spacing: 4
+        implicitHeight: 32
+        visible: plasmoidRoot.rootAppsModel.count > 1
+        clip: true
+        contentWidth: categoryRow.implicitWidth
+        contentHeight: height
+        boundsBehavior: Flickable.StopAtBounds
 
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+        RowLayout {
+            id: categoryRow
+            height: parent.height
+            spacing: 6
 
-            // 1. Duyarlı Izgara Görünümü (pencere genişliğine göre dinamik sütun sayısı)
-            GridView {
-                id: allAppsGrid
-                anchors.fill: parent
-                visible: !allAppsRoot.isListView
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                currentIndex: -1
+            Rectangle {
+                implicitWidth: allCatLbl.implicitWidth + 18
+                implicitHeight: 28
+                radius: 14
+                antialiasing: true
 
-                readonly property int columns: Math.max(3, Math.floor(width / 104))
-                cellWidth: Math.floor(width / columns)
-                cellHeight: Plasmoid.configuration.showAppSubtitles ? 96 : 86
+                readonly property bool isActive: allAppsRoot.selectedCategoryRow === -1
+                color: isActive
+                       ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.30 : 0.18)
+                       : (allCatMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg)
+                border.width: 1
+                border.color: isActive
+                              ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.45)
+                              : fullRoot.pillBorder
 
-                model: plasmoidRoot.allAppsModel
+                Behavior on color { ColorAnimation { duration: 110 } }
 
-                QQC2.ScrollBar.vertical: GlassScrollBar {
-                    fullRoot: allAppsRoot.fullRoot
+                QQC2.Label {
+                    id: allCatLbl
+                    anchors.centerIn: parent
+                    text: i18n("Tümü")
+                    font.pixelSize: 12
+                    font.weight: parent.isActive ? Font.DemiBold : Font.Medium
+                    color: fullRoot.primaryText
                 }
 
-                Keys.onReturnPressed: (event) => {
-                    if (currentIndex >= 0 && currentIndex < count && currentItem) {
-                        currentItem.triggerLaunch()
-                        event.accepted = true
-                    }
-                }
-                Keys.onEnterPressed: (event) => {
-                    if (currentIndex >= 0 && currentIndex < count && currentItem) {
-                        currentItem.triggerLaunch()
-                        event.accepted = true
-                    }
-                }
-                Keys.onPressed: (event) => {
-                    const pageStep = columns * 3
-                    if (event.key === Qt.Key_Home && count > 0) {
-                        currentIndex = 0
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_End && count > 0) {
-                        currentIndex = count - 1
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_PageUp && count > 0) {
-                        currentIndex = Math.max(0, currentIndex - pageStep)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_PageDown && count > 0) {
-                        currentIndex = Math.min(count - 1, currentIndex + pageStep)
-                        event.accepted = true
-                    } else if ((event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))
-                            && currentItem && currentIndex >= 0) {
-                        currentItem.triggerContextMenu()
-                        event.accepted = true
-                    }
-                }
-
-                delegate: Item {
-                    id: appTile
-                    width: allAppsGrid.cellWidth
-                    height: allAppsGrid.cellHeight
-
-                    required property int index
-                    required property var model
-
-                    function triggerLaunch() {
-                        allAppsRoot.launchAppRow(appTile.index, appTile.model)
-                    }
-
-                    function triggerContextMenu() {
-                        allAppsRoot.openContextMenuFor(tileRect, appTile.index, appTile.model)
-                    }
-
-                    readonly property bool isCurrent: allAppsGrid.activeFocus && allAppsGrid.currentIndex === index
-
-                    Rectangle {
-                        id: tileRect
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        radius: 14
-                        antialiasing: true
-
-                        Accessible.role: Accessible.Button
-                        Accessible.name: appTile.model.display || ""
-                        Accessible.description: appTile.model.description || ""
-
-                        color: appMouse.pressed
-                               ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.18)
-                               : (appTile.isCurrent
-                                  ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
-                                  : (appMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"))
-                        scale: appMouse.pressed ? 0.96 : (appMouse.containsMouse ? 1.03 : 1.0)
-
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 6
-                            spacing: 4
-
-                            Kirigami.Icon {
-                                Layout.alignment: Qt.AlignHCenter
-                                implicitWidth: 40
-                                implicitHeight: 40
-                                source: appTile.model.decoration || "application-x-executable"
-                            }
-
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignHCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                text: appTile.model.display || ""
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                                color: fullRoot.primaryText
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                            }
-
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignHCenter
-                                horizontalAlignment: Text.AlignHCenter
-                                visible: Plasmoid.configuration.showAppSubtitles && text.length > 0
-                                text: appTile.model.description || ""
-                                font.pixelSize: 10
-                                color: fullRoot.secondaryText
-                                elide: Text.ElideRight
-                                maximumLineCount: 1
-                            }
-                        }
-
-                        MouseArea {
-                            id: appMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
-
-                            onClicked: (mouse) => {
-                                mouse.accepted = true
-                                if (mouse.button === Qt.LeftButton) {
-                                    appTile.triggerLaunch()
-                                } else if (mouse.button === Qt.RightButton) {
-                                    appTile.triggerContextMenu()
-                                }
-                            }
-                        }
+                MouseArea {
+                    id: allCatMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        allAppsRoot.selectedCategoryRow = -1
+                        scrollArea.contentY = 0
                     }
                 }
             }
 
-            // 2. Liste Görünümü
-            ListView {
-                id: appsList
-                anchors.fill: parent
-                visible: allAppsRoot.isListView
-                clip: true
-                spacing: 2
-                boundsBehavior: Flickable.StopAtBounds
-                currentIndex: -1
-
-                model: plasmoidRoot.allAppsModel
-
-                QQC2.ScrollBar.vertical: GlassScrollBar {
-                    fullRoot: allAppsRoot.fullRoot
-                }
-
-                Keys.onReturnPressed: (event) => {
-                    if (currentIndex >= 0 && currentIndex < count && currentItem) {
-                        currentItem.triggerLaunch()
-                        event.accepted = true
-                    }
-                }
-                Keys.onEnterPressed: (event) => {
-                    if (currentIndex >= 0 && currentIndex < count && currentItem) {
-                        currentItem.triggerLaunch()
-                        event.accepted = true
-                    }
-                }
-                Keys.onPressed: (event) => {
-                    if (event.key === Qt.Key_Home && count > 0) {
-                        currentIndex = 0
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_End && count > 0) {
-                        currentIndex = count - 1
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_PageUp && count > 0) {
-                        currentIndex = Math.max(0, currentIndex - 6)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_PageDown && count > 0) {
-                        currentIndex = Math.min(count - 1, currentIndex + 6)
-                        event.accepted = true
-                    } else if ((event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))
-                            && currentItem && currentIndex >= 0) {
-                        currentItem.triggerContextMenu()
-                        event.accepted = true
-                    }
-                }
+            // row 0 = "Tüm Uygulamalar" düz alt modeli; row 1..N = sistem kategorileri
+            Repeater {
+                model: plasmoidRoot.rootAppsModel
 
                 delegate: Rectangle {
-                    id: listRow
-                    width: appsList.width
-                    height: 46
-                    radius: 12
-                    antialiasing: true
-
+                    id: catPill
                     required property int index
                     required property var model
 
-                    function triggerLaunch() {
-                        allAppsRoot.launchAppRow(listRow.index, listRow.model)
-                    }
+                    // row 0'ı ("Tüm Uygulamalar") kategori hapı olarak tekrarlama
+                    visible: index > 0 && (model.display || "").length > 0
+                    readonly property bool isActive: allAppsRoot.selectedCategoryRow === index
 
-                    function triggerContextMenu() {
-                        allAppsRoot.openContextMenuFor(listRow, listRow.index, listRow.model)
-                    }
+                    implicitWidth: visible ? (catPillRow.implicitWidth + 16) : 0
+                    implicitHeight: 28
+                    radius: 14
+                    antialiasing: true
+                    color: isActive
+                           ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.30 : 0.18)
+                           : (catPillMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg)
+                    border.width: 1
+                    border.color: isActive
+                                  ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.45)
+                                  : fullRoot.pillBorder
 
-                    readonly property bool isCurrent: appsList.activeFocus && appsList.currentIndex === index
-
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: listRow.model.display || ""
-                    Accessible.description: listRow.model.description || ""
-
-                    color: listRow.isCurrent
-                           ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
-                           : (listMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")
-
-                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Behavior on color { ColorAnimation { duration: 110 } }
 
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 12
+                        id: catPillRow
+                        anchors.centerIn: parent
+                        spacing: 5
 
                         Kirigami.Icon {
-                            implicitWidth: 28
-                            implicitHeight: 28
-                            source: listRow.model.decoration || "application-x-executable"
+                            implicitWidth: 14
+                            implicitHeight: 14
+                            source: catPill.model.decoration || "applications-other"
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                text: listRow.model.display || ""
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                color: fullRoot.primaryText
-                                elide: Text.ElideRight
-                            }
-
-                            QQC2.Label {
-                                Layout.fillWidth: true
-                                text: listRow.model.description || ""
-                                visible: text.length > 0
-                                font.pixelSize: 11
-                                color: fullRoot.secondaryText
-                                elide: Text.ElideRight
-                            }
+                        QQC2.Label {
+                            text: catPill.model.display || ""
+                            font.pixelSize: 12
+                            font.weight: catPill.isActive ? Font.DemiBold : Font.Medium
+                            color: fullRoot.primaryText
                         }
                     }
 
                     MouseArea {
-                        id: listMouse
+                        id: catPillMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: (mouse) => {
-                            mouse.accepted = true
-                            if (mouse.button === Qt.LeftButton) {
-                                listRow.triggerLaunch()
-                            } else if (mouse.button === Qt.RightButton) {
-                                listRow.triggerContextMenu()
-                            }
+                        onClicked: {
+                            allAppsRoot.selectedCategoryRow = catPill.index
+                            scrollArea.contentY = 0
                         }
                     }
                 }
             }
         }
+    }
 
-        // A–Z Alfabetik Hızlı Atlama Şeridi (Türkçe harfler dahil)
-        Rectangle {
-            Layout.fillHeight: true
-            implicitWidth: 20
-            radius: 10
-            antialiasing: true
-            color: fullRoot.pillBg
-            border.width: 1
-            border.color: fullRoot.pillBorder
+    // Ana Kaydırılabilir Kategorili Uygulama Bölümleri
+    Flickable {
+        id: scrollArea
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        contentWidth: width
+        contentHeight: sectionsCol.implicitHeight + 12
+        boundsBehavior: Flickable.StopAtBounds
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.topMargin: 4
-                anchors.bottomMargin: 4
-                spacing: 0
+        QQC2.ScrollBar.vertical: GlassScrollBar {
+            fullRoot: allAppsRoot.fullRoot
+        }
 
-                Repeater {
-                    model: allAppsRoot.alphabetLetters
+        ColumnLayout {
+            id: sectionsCol
+            width: scrollArea.width - 10
+            spacing: 14
 
-                    delegate: Item {
-                        id: letterCell
-                        required property string modelData
+            Repeater {
+                model: plasmoidRoot.rootAppsModel
 
+                delegate: ColumnLayout {
+                    id: categorySection
+                    required property int index
+                    required property var model
+
+                    readonly property var catAppsModel: index > 0 ? plasmoidRoot.rootAppsModel.modelForRow(index) : null
+                    readonly property bool shouldShow: index > 0
+                        && catAppsModel !== null
+                        && catAppsModel.count > 0
+                        && (allAppsRoot.selectedCategoryRow === -1 || allAppsRoot.selectedCategoryRow === index)
+
+                    Layout.fillWidth: true
+                    visible: shouldShow
+                    spacing: 6
+
+                    // Kategori Bölüm Başlığı
+                    RowLayout {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        Layout.leftMargin: 4
+                        Layout.topMargin: 2
+                        spacing: 7
 
-                        readonly property bool isActive: allAppsRoot.activeJumpLetter === modelData
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 1
-                            radius: 6
-                            color: letterCell.isActive
-                                   ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.25)
-                                   : (letterMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")
+                        Kirigami.Icon {
+                            implicitWidth: 16
+                            implicitHeight: 16
+                            source: categorySection.model.decoration || "applications-other"
                         }
 
                         QQC2.Label {
-                            anchors.centerIn: parent
-                            text: letterCell.modelData
-                            font.pixelSize: 9
-                            font.weight: letterCell.isActive || letterMouse.containsMouse ? Font.Bold : Font.Medium
-                            color: letterCell.isActive ? fullRoot.accentColor : fullRoot.secondaryText
+                            text: categorySection.model.display || ""
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            color: fullRoot.primaryText
                         }
 
-                        MouseArea {
-                            id: letterMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: allAppsRoot.jumpToLetter(letterCell.modelData)
+                        QQC2.Label {
+                            text: "(" + (categorySection.catAppsModel ? categorySection.catAppsModel.count : 0) + ")"
+                            font.pixelSize: 11
+                            color: fullRoot.secondaryText
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: fullRoot.dividerColor
+                        }
+                    }
+
+                    // 1. Kategori İçi Duyarlı Uygulama Izgarası
+                    GridLayout {
+                        Layout.fillWidth: true
+                        visible: !allAppsRoot.isListView
+                        columns: Math.max(3, Math.floor(sectionsCol.width / 104))
+                        columnSpacing: 4
+                        rowSpacing: 4
+
+                        Repeater {
+                            model: categorySection.shouldShow ? categorySection.catAppsModel : null
+
+                            delegate: Rectangle {
+                                id: appCard
+                                required property int index
+                                required property var model
+
+                                Layout.fillWidth: true
+                                implicitHeight: Plasmoid.configuration.showAppSubtitles ? 90 : 80
+                                radius: 13
+                                antialiasing: true
+                                color: appMouse.pressed
+                                       ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.18)
+                                       : (appMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")
+                                scale: appMouse.pressed ? 0.96 : (appMouse.containsMouse ? 1.03 : 1.0)
+
+                                Accessible.role: Accessible.Button
+                                Accessible.name: model.display || ""
+
+                                Behavior on color { ColorAnimation { duration: 110 } }
+                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 4
+
+                                    Kirigami.Icon {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        implicitWidth: 38
+                                        implicitHeight: 38
+                                        source: appCard.model.decoration || "application-x-executable"
+                                    }
+
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: appCard.model.display || ""
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                        color: fullRoot.primaryText
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        visible: Plasmoid.configuration.showAppSubtitles && text.length > 0
+                                        text: appCard.model.description || ""
+                                        font.pixelSize: 10
+                                        color: fullRoot.secondaryText
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: appMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        mouse.accepted = true
+                                        if (mouse.button === Qt.LeftButton) {
+                                            categorySection.catAppsModel.trigger(appCard.index, "", null)
+                                            plasmoidRoot.closeLauncher()
+                                        } else if (mouse.button === Qt.RightButton) {
+                                            allAppsRoot.openContextMenuFor(appCard, categorySection.catAppsModel, appCard.index, appCard.model)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Kategori İçi Uygulama Listesi
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: allAppsRoot.isListView
+                        spacing: 2
+
+                        Repeater {
+                            model: categorySection.shouldShow ? categorySection.catAppsModel : null
+
+                            delegate: Rectangle {
+                                id: appListRow
+                                required property int index
+                                required property var model
+
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: 11
+                                antialiasing: true
+                                color: rowMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: model.display || ""
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 10
+
+                                    Kirigami.Icon {
+                                        implicitWidth: 26
+                                        implicitHeight: 26
+                                        source: appListRow.model.decoration || "application-x-executable"
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            text: appListRow.model.display || ""
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                            color: fullRoot.primaryText
+                                            elide: Text.ElideRight
+                                        }
+
+                                        QQC2.Label {
+                                            Layout.fillWidth: true
+                                            text: appListRow.model.description || ""
+                                            visible: text.length > 0
+                                            font.pixelSize: 11
+                                            color: fullRoot.secondaryText
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: rowMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: (mouse) => {
+                                        mouse.accepted = true
+                                        if (mouse.button === Qt.LeftButton) {
+                                            categorySection.catAppsModel.trigger(appListRow.index, "", null)
+                                            plasmoidRoot.closeLauncher()
+                                        } else if (mouse.button === Qt.RightButton) {
+                                            allAppsRoot.openContextMenuFor(appListRow, categorySection.catAppsModel, appListRow.index, appListRow.model)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
