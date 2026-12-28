@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Effects
 import QtQuick.Controls as QQC2
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
@@ -280,14 +279,12 @@ Item {
         anchors.fill: parent
         anchors.margins: fullRoot.shadowPad
         opacity: fullRoot.entranceShown ? 1.0 : 0.0
-        scale: fullRoot.entranceShown ? 1.0 : 0.96
         transform: Translate {
             y: fullRoot.entranceOffsetY
             Behavior on y { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
         }
 
         Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
 
         // Stil 1: Çerçevesiz buzlu saydam kart
         Rectangle {
@@ -328,30 +325,10 @@ Item {
             blurAmount: Plasmoid.configuration.blurAmount
         }
 
-        // 4x MSAA yuvarlatılmış maske
-        Rectangle {
-            id: contentMask
-            anchors.fill: parent
-            radius: fullRoot.cardRadius
-            antialiasing: true
-            smooth: true
-            visible: false
-            layer.enabled: true
-            layer.smooth: true
-            layer.samples: 4
-        }
-
+        // Doğrudan yerel sahne grafiğinde çizim (offscreen FBO/MultiEffect yok -> %100 keskin yazılar ve simgeler)
         Item {
             id: cardContent
             anchors.fill: parent
-            layer.enabled: fullRoot.bgStyle !== 0
-            layer.smooth: true
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: contentMask
-                maskThresholdMin: 0.42
-                maskSpreadAtMin: 0.18
-            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -409,127 +386,98 @@ Item {
                             plasmoidRoot: fullRoot.plasmoidRoot
                         }
 
-                        // 2. Ana Ekran: Uygulamalar -> Önerilenler -> Son Kullanılanlar -> Yerler
-                        Flickable {
-                            id: homeFlickable
+                        // 2. Ana Ekran (kaydırmasız, sade ve dengeli: Uygulamalar + Son Kullanılanlar)
+                        ColumnLayout {
+                            id: homeView
                             anchors.fill: parent
                             opacity: parent.inHome ? 1.0 : 0.0
                             visible: opacity > 0.01
                             enabled: parent.inHome
-                            clip: true
-                            interactive: pinnedGrid.dragFromGridIndex < 0 && contentHeight > height
-                            contentWidth: width
-                            contentHeight: homeView.implicitHeight + 6
-                            boundsBehavior: Flickable.StopAtBounds
+                            spacing: 10
                             transform: Translate {
-                                x: homeFlickable.parent.inHome ? 0 : -14
+                                x: homeView.parent.inHome ? 0 : -14
                                 Behavior on x { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
                             }
                             Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
-                            QQC2.ScrollBar.vertical: GlassScrollBar {
-                                fullRoot: fullRoot
+                            // Üst Bölüm Başlığı: Uygulamalar + Tüm Uygulamalar >
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 2
+
+                                QQC2.Label {
+                                    text: i18n("Uygulamalar")
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    color: fullRoot.primaryText
+                                    Layout.fillWidth: true
+                                }
+
+                                Rectangle {
+                                    id: allAppsBtn
+                                    implicitWidth: allAppsBtnRow.implicitWidth + 20
+                                    implicitHeight: 30
+                                    radius: 10
+                                    antialiasing: true
+                                    color: allAppsMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg
+                                    border.width: 1
+                                    border.color: fullRoot.pillBorder
+
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: i18n("Tüm Uygulamalar")
+
+                                    Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+                                    scale: allAppsMouse.pressed ? 0.96 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: fullRoot.animMicro; easing.type: Easing.OutCubic } }
+
+                                    RowLayout {
+                                        id: allAppsBtnRow
+                                        anchors.centerIn: parent
+                                        spacing: 4
+
+                                        QQC2.Label {
+                                            text: i18n("Tüm Uygulamalar")
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                            color: fullRoot.primaryText
+                                        }
+
+                                        Kirigami.Icon {
+                                            source: "arrow-right"
+                                            implicitWidth: 12
+                                            implicitHeight: 12
+                                            color: fullRoot.secondaryText
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: allAppsMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: fullRoot.showingAllApps = true
+                                    }
+                                }
                             }
 
-                            ColumnLayout {
-                                id: homeView
-                                width: homeFlickable.width
-                                spacing: 12
-
-                                // Üst Bölüm Başlığı: Uygulamalar + Tüm Uygulamalar >
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-
-                                    QQC2.Label {
-                                        text: i18n("Uygulamalar")
-                                        font.pixelSize: 15
-                                        font.weight: Font.DemiBold
-                                        color: fullRoot.primaryText
-                                        Layout.fillWidth: true
-                                    }
-
-                                    Rectangle {
-                                        id: allAppsBtn
-                                        implicitWidth: allAppsBtnRow.implicitWidth + 20
-                                        implicitHeight: 30
-                                        radius: 10
-                                        antialiasing: true
-                                        color: allAppsMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg
-                                        border.width: 1
-                                        border.color: fullRoot.pillBorder
-
-                                        Accessible.role: Accessible.Button
-                                        Accessible.name: i18n("Tüm Uygulamalar")
-
-                                        Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
-                                        scale: allAppsMouse.pressed ? 0.96 : 1.0
-                                        Behavior on scale { NumberAnimation { duration: fullRoot.animMicro; easing.type: Easing.OutCubic } }
-
-                                        RowLayout {
-                                            id: allAppsBtnRow
-                                            anchors.centerIn: parent
-                                            spacing: 4
-
-                                            QQC2.Label {
-                                                text: i18n("Tüm Uygulamalar")
-                                                font.pixelSize: 12
-                                                font.weight: Font.Medium
-                                                color: fullRoot.primaryText
-                                            }
-
-                                            Kirigami.Icon {
-                                                source: "arrow-right"
-                                                implicitWidth: 12
-                                                implicitHeight: 12
-                                                color: fullRoot.secondaryText
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: allAppsMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: fullRoot.showingAllApps = true
-                                        }
-                                    }
+                            // 2B Sürükle-Bırak Klasörlemeli Uygulamalar Izgarası (kaydırmasız, mevcut alana tam oturur)
+                            PinnedAppsGrid {
+                                id: pinnedGrid
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                fullRoot: fullRoot
+                                plasmoidRoot: fullRoot.plasmoidRoot
+                                onOpenFolderRequested: (id, name, apps, colorHex, autoFocusName) => {
+                                    folderOverlay.openFolder(id, name, apps, colorHex, !!autoFocusName)
                                 }
+                            }
 
-                                // 2B Sürükle-Bırak Klasörlemeli Uygulamalar Izgarası
-                                PinnedAppsGrid {
-                                    id: pinnedGrid
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: implicitHeight
-                                    fullRoot: fullRoot
-                                    plasmoidRoot: fullRoot.plasmoidRoot
-                                    onOpenFolderRequested: (id, name, apps, colorHex, autoFocusName) => {
-                                        folderOverlay.openFolder(id, name, apps, colorHex, !!autoFocusName)
-                                    }
-                                }
-
-                                // Özgün "Önerilenler" Bölümü (bağlamsal önerilen uygulamalar)
-                                RecommendedAppsSection {
-                                    Layout.fillWidth: true
-                                    fullRoot: fullRoot
-                                    plasmoidRoot: fullRoot.plasmoidRoot
-                                }
-
-                                // Özgün "Son / Sık Kullanılanlar" Bölümü (dosya geçmişi)
-                                RecentFilesSection {
-                                    Layout.fillWidth: true
-                                    visible: Plasmoid.configuration.showRecentFiles
-                                    fullRoot: fullRoot
-                                    plasmoidRoot: fullRoot.plasmoidRoot
-                                }
-
-                                // Yerler Hızlı Erişim Şeridi
-                                PlacesBar {
-                                    Layout.fillWidth: true
-                                    visible: Plasmoid.configuration.showPlacesBar
-                                    fullRoot: fullRoot
-                                    plasmoidRoot: fullRoot.plasmoidRoot
-                                }
+                            // Özgün "Son / Sık Kullanılanlar" Bölümü (dosya geçmişi)
+                            RecentFilesSection {
+                                Layout.fillWidth: true
+                                visible: Plasmoid.configuration.showRecentFiles
+                                fullRoot: fullRoot
+                                plasmoidRoot: fullRoot.plasmoidRoot
                             }
                         }
 

@@ -16,6 +16,11 @@ Rectangle {
 
     implicitHeight: 54
     color: fullRoot.footerColor
+    topLeftRadius: 0
+    topRightRadius: 0
+    bottomLeftRadius: fullRoot.bgStyle === 0 ? 0 : fullRoot.cardRadius
+    bottomRightRadius: fullRoot.bgStyle === 0 ? 0 : fullRoot.cardRadius
+    antialiasing: true
     Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
 
     // Top subtle hairline divider

@@ -397,8 +397,8 @@ Item {
         id: appGrid
         anchors.fill: parent
         clip: true
-        // Sürükleme sırasında Flickable dikey kaydırmayı çalmasın -> tüm satırlar arası 2B sürükleme sorunsuz çalışır
-        interactive: gridRoot.dragFromGridIndex < 0
+        // Ana ekranda kaydırma kapalı -> hem tertemiz sabit görünüm hem kesintisiz 2B sürükle-bırak
+        interactive: false
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
 
@@ -413,10 +413,6 @@ Item {
         }
         move: Transition {
             NumberAnimation { properties: "x,y"; duration: fullRoot.animView; easing.type: Easing.OutCubic }
-        }
-
-        QQC2.ScrollBar.vertical: GlassScrollBar {
-            fullRoot: gridRoot.fullRoot
         }
 
         Keys.onReturnPressed: (event) => {
