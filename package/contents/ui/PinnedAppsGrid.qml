@@ -36,10 +36,14 @@ Item {
     property real dragGhostX: 0
     property real dragGhostY: 0
 
-    readonly property int gridColumns: Math.max(3, Math.floor(width / 104))
-    readonly property int rowHeight: Plasmoid.configuration.showAppSubtitles ? 96 : 86
+    readonly property int densityMode: Plasmoid.configuration.gridDensity
+    readonly property int cellMinWidth: densityMode === 0 ? 90 : (densityMode === 2 ? 122 : 104)
+    readonly property int tileIconSize: densityMode === 0 ? 34 : (densityMode === 2 ? 50 : 42)
+    readonly property int gridColumns: Math.max(3, Math.floor(width / cellMinWidth))
+    readonly property int baseRowHeight: densityMode === 0 ? 76 : (densityMode === 2 ? 98 : 86)
+    readonly property int rowHeight: Plasmoid.configuration.showAppSubtitles ? (baseRowHeight + 10) : baseRowHeight
     readonly property int rowCount: Math.max(1, Math.ceil(displayModel.count / gridColumns))
-    implicitHeight: Math.min(260, rowCount * rowHeight)
+    implicitHeight: Math.min(280, rowCount * rowHeight)
 
     function parseFolders() {
         try {
@@ -145,6 +149,20 @@ Item {
         const next = folders.map(function (f) {
             if (f.id === folderId) {
                 return { id: f.id, name: f.name, color: colorHex || "", apps: f.apps }
+            }
+            return f
+        })
+        saveFolders(next)
+    }
+
+    function reorderFolderApp(folderId, fromIdx, toIdx) {
+        if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return
+        const next = folders.map(function (f) {
+            if (f.id === folderId && Array.isArray(f.apps) && fromIdx < f.apps.length && toIdx < f.apps.length) {
+                const copy = f.apps.slice()
+                const moved = copy.splice(fromIdx, 1)[0]
+                copy.splice(toIdx, 0, moved)
+                return { id: f.id, name: f.name, color: f.color || "", apps: copy }
             }
             return f
         })
@@ -378,10 +396,10 @@ Item {
         model: displayModel
 
         displaced: Transition {
-            NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
+            NumberAnimation { properties: "x,y"; duration: fullRoot.animView; easing.type: Easing.OutCubic }
         }
         move: Transition {
-            NumberAnimation { properties: "x,y"; duration: 200; easing.type: Easing.OutCubic }
+            NumberAnimation { properties: "x,y"; duration: fullRoot.animView; easing.type: Easing.OutCubic }
         }
 
         QQC2.ScrollBar.vertical: GlassScrollBar {
@@ -484,10 +502,10 @@ Item {
                        ? 1.09
                        : (tileWrapper.isBeingDragged ? 0.90 : (tileMouse.pressed ? 0.95 : (tileMouse.containsMouse ? 1.03 : 1.0)))
 
-                Behavior on color { ColorAnimation { duration: 140 } }
-                Behavior on radius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
-                Behavior on opacity { NumberAnimation { duration: 140 } }
+                Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+                Behavior on radius { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: fullRoot.animFast } }
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -497,9 +515,11 @@ Item {
                     Kirigami.Icon {
                         visible: !tileWrapper.isFolder
                         Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: 42
-                        implicitHeight: 42
+                        implicitWidth: gridRoot.tileIconSize
+                        implicitHeight: gridRoot.tileIconSize
                         source: tileWrapper.appIconSource
+                        scale: tileMouse.pressed ? 0.94 : (tileMouse.containsMouse ? 1.06 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
                     }
 
                     Rectangle {
@@ -684,8 +704,8 @@ Item {
         border.width: 1
         border.color: fullRoot.accentColor
 
-        Behavior on opacity { NumberAnimation { duration: 120 } }
-        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast } }
+        Behavior on scale { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
         ColumnLayout {
             anchors.fill: parent

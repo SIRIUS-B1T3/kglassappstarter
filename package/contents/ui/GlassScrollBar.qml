@@ -24,7 +24,7 @@ QQC2.ScrollBar {
                : Qt.rgba(fullRoot.secondaryText.r, fullRoot.secondaryText.g, fullRoot.secondaryText.b, 0.30)
         opacity: bar.active || bar.hovered || bar.pressed ? 1.0 : 0.0
 
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on opacity { NumberAnimation { duration: fullRoot.animStd } }
+        Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
     }
 }

@@ -35,6 +35,10 @@
         <entry name="cornerRadius" type="Int">
             <default>22</default>
         </entry>
+        <entry name="gridDensity" type="Int">
+            <!-- 0 = Kompakt, 1 = Dengeli, 2 = Geniş -->
+            <default>1</default>
+        </entry>
         <entry name="popupWidth" type="Int">
             <default>480</default>
         </entry>
@@ -96,6 +100,9 @@
             <default>false</default>
         </entry>
         <entry name="showPowerButton" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="confirmPowerActions" type="Bool">
             <default>true</default>
         </entry>
         <entry name="showSettingsButton" type="Bool">

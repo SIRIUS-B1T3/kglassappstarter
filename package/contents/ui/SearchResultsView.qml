@@ -76,6 +76,29 @@ ColumnLayout {
             .replace(/ç/g, "c")
     }
 
+    // Baş harf kısaltması çıkarıcı ("Visual Studio Code" -> "vsc", "Sistem Ayarları" -> "sa")
+    function extractAcronym(normText) {
+        if (!normText) return ""
+        const parts = normText.split(/[\s\-_./]+/)
+        let out = ""
+        for (let i = 0; i < parts.length; i++) {
+            if (parts[i].length > 0) out += parts[i].charAt(0)
+        }
+        return out
+    }
+
+    // Sıralı bulanık (fuzzy subsequence) eşleşme ("ff" -> "firefox", "vsc" -> "vscode")
+    function isFuzzyMatch(query, target) {
+        if (!query || !target || query.length < 2 || query.length > target.length) return false
+        let qi = 0
+        for (let ti = 0; ti < target.length && qi < query.length; ti++) {
+            if (target.charAt(ti) === query.charAt(qi)) {
+                qi += 1
+            }
+        }
+        return qi === query.length
+    }
+
     function buildSearchUrl(query) {
         const encoded = encodeURIComponent(query)
         const base = currentEngine.url
@@ -179,14 +202,20 @@ ColumnLayout {
             const descTr = normalizeTr(descStr)
             const nameAscii = normalizeAscii(nameStr)
             const descAscii = normalizeAscii(descStr)
+            const acroTr = extractAcronym(nameTr)
+            const acroAscii = extractAcronym(nameAscii)
 
             let score = 0
             if (nameTr === qTr || nameAscii === qAscii) {
                 score = 100
             } else if (nameTr.startsWith(qTr) || nameAscii.startsWith(qAscii)) {
-                score = 80
+                score = 85
+            } else if (acroTr.startsWith(qTr) || acroAscii.startsWith(qAscii)) {
+                score = 72
             } else if (nameTr.indexOf(qTr) !== -1 || nameAscii.indexOf(qAscii) !== -1) {
                 score = 60
+            } else if (isFuzzyMatch(qTr, nameTr) || isFuzzyMatch(qAscii, nameAscii)) {
+                score = 45
             } else if (descTr.indexOf(qTr) !== -1 || descAscii.indexOf(qAscii) !== -1) {
                 score = 30
             }
@@ -300,16 +329,21 @@ ColumnLayout {
         id: combinedModel
     }
 
-    // Kopyalandı buzlu cam toast bildirimi
+    // Kopyalandı buzlu cam toast bildirimi (akıcı solma + ölçek animasyonu)
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: toastLabel.implicitHeight + 12
+        implicitHeight: visible ? (toastLabel.implicitHeight + 12) : 0
         radius: 10
         antialiasing: true
-        visible: searchViewRoot.toastText.length > 0
+        opacity: searchViewRoot.toastText.length > 0 ? 1.0 : 0.0
+        scale: searchViewRoot.toastText.length > 0 ? 1.0 : 0.95
+        visible: opacity > 0.01
         color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.28 : 0.16)
         border.width: 1
         border.color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.42)
+
+        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
         QQC2.Label {
             id: toastLabel
@@ -354,7 +388,11 @@ ColumnLayout {
         spacing: 2
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: 0
-        highlightMoveDuration: 80
+        highlightMoveDuration: fullRoot.animFast
+
+        add: Transition {
+            NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: fullRoot.animFast; easing.type: Easing.OutCubic }
+        }
 
         model: combinedModel
 
@@ -412,7 +450,7 @@ ColumnLayout {
                    ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.22 : 0.14)
                    : (rowMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")
 
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
 
             RowLayout {
                 anchors.fill: parent

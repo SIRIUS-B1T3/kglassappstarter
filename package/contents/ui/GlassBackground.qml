@@ -105,7 +105,7 @@ Item {
         autoPaddingEnabled: false
     }
 
-    // Buzlu cam renk katmanı ve dış kenarlık
+    // Buzlu cam renk katmanı ve dış kenarlık (tema değişiminde pürüzsüz renk geçişi)
     Rectangle {
         anchors.fill: parent
         radius: g.radius
@@ -116,6 +116,9 @@ Item {
         border.width: 1
         border.color: g.outerBorderColor
 
+        Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+        Behavior on border.color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+
         // İnce iç cam parıltısı (yükseltilmiş cam kenar efekti)
         Rectangle {
             anchors.fill: parent
@@ -125,6 +128,8 @@ Item {
             color: "transparent"
             border.width: 1
             border.color: g.innerHighlightColor
+
+            Behavior on border.color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
         }
     }
 }

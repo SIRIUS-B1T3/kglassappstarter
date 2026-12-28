@@ -16,6 +16,8 @@ Item {
     property string folderColor: ""
     property var folderApps: [] // [{ favoriteId, title, icon, sourceRow }]
     property bool draggingOutside: false
+    property int dragFromIdx: -1
+    property int dragOverIdx: -1
 
     readonly property bool isOpen: folderId.length > 0
     readonly property var accentPalette: ["", "#3B82F6", "#14B8A6", "#8B5CF6", "#F59E0B", "#EC4899"]
@@ -23,6 +25,7 @@ Item {
     signal renameRequested(string folderId, string newName)
     signal colorChangeRequested(string folderId, string colorHex)
     signal removeAppRequested(string folderId, string favoriteId)
+    signal reorderAppRequested(string folderId, int fromIndex, int toIndex)
     signal launchAppRequested(int sourceRow, string favoriteId)
     signal closeRequested()
 
@@ -32,7 +35,7 @@ Item {
     z: 40
 
     Behavior on opacity {
-        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic }
     }
 
     function openFolder(id, name, apps, colorHex) {
@@ -87,9 +90,9 @@ Item {
                          : fullRoot.outerBorderColor)
 
         Behavior on scale {
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic }
         }
-        Behavior on border.color { ColorAnimation { duration: 120 } }
+        Behavior on border.color { ColorAnimation { duration: fullRoot.animFast } }
 
         // İç cam parlaklığı
         Rectangle {
@@ -238,7 +241,13 @@ Item {
                     width: folderGrid.cellWidth
                     height: folderGrid.cellHeight
 
+                    required property int index
                     required property var modelData
+
+                    readonly property bool isReorderTarget: !folderOverlayRoot.draggingOutside
+                        && folderOverlayRoot.dragFromIdx >= 0
+                        && folderOverlayRoot.dragOverIdx === index
+                        && folderOverlayRoot.dragFromIdx !== index
 
                     Rectangle {
                         anchors.fill: parent
@@ -246,12 +255,16 @@ Item {
                         radius: 12
                         antialiasing: true
                         opacity: fMouse.dragging ? 0.50 : 1.0
-                        color: fMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
-                        scale: fMouse.pressed ? 0.95 : (fMouse.containsMouse ? 1.03 : 1.0)
+                        color: fItem.isReorderTarget
+                               ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.28 : 0.18)
+                               : (fMouse.containsMouse ? fullRoot.itemHoverBg : "transparent")
+                        border.width: fItem.isReorderTarget ? 2 : 0
+                        border.color: fullRoot.accentColor
+                        scale: fItem.isReorderTarget ? 1.06 : (fMouse.pressed ? 0.95 : (fMouse.containsMouse ? 1.03 : 1.0))
 
-                        Behavior on color { ColorAnimation { duration: 100 } }
-                        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-                        Behavior on opacity { NumberAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
+                        Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: fullRoot.animMicro } }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -300,20 +313,36 @@ Item {
                                 if (!(mouse.buttons & Qt.LeftButton)) return
                                 if (!dragging && (Math.abs(mouse.x - pressX) > 10 || Math.abs(mouse.y - pressY) > 10)) {
                                     dragging = true
+                                    folderOverlayRoot.dragFromIdx = fItem.index
+                                    folderOverlayRoot.dragOverIdx = fItem.index
                                 }
                                 if (dragging) {
                                     const pt = fMouse.mapToItem(folderCard, mouse.x, mouse.y)
-                                    folderOverlayRoot.draggingOutside = (pt.x < -8 || pt.y < -8 || pt.x > folderCard.width + 8 || pt.y > folderCard.height + 8)
+                                    const outside = (pt.x < -8 || pt.y < -8 || pt.x > folderCard.width + 8 || pt.y > folderCard.height + 8)
+                                    folderOverlayRoot.draggingOutside = outside
+                                    if (!outside) {
+                                        const gPt = fMouse.mapToItem(folderGrid, mouse.x, mouse.y)
+                                        const idx = folderGrid.indexAt(gPt.x + folderGrid.contentX, gPt.y + folderGrid.contentY)
+                                        folderOverlayRoot.dragOverIdx = idx
+                                    } else {
+                                        folderOverlayRoot.dragOverIdx = -1
+                                    }
                                 }
                             }
 
                             onReleased: {
                                 if (dragging) {
                                     const wasOutside = folderOverlayRoot.draggingOutside
+                                    const fromI = folderOverlayRoot.dragFromIdx
+                                    const toI = folderOverlayRoot.dragOverIdx
                                     dragging = false
                                     folderOverlayRoot.draggingOutside = false
+                                    folderOverlayRoot.dragFromIdx = -1
+                                    folderOverlayRoot.dragOverIdx = -1
                                     if (wasOutside) {
                                         folderOverlayRoot.removeAppRequested(folderOverlayRoot.folderId, fItem.modelData.favoriteId)
+                                    } else if (fromI >= 0 && toI >= 0 && fromI !== toI) {
+                                        folderOverlayRoot.reorderAppRequested(folderOverlayRoot.folderId, fromI, toI)
                                     }
                                 }
                             }
@@ -321,6 +350,8 @@ Item {
                             onCanceled: {
                                 dragging = false
                                 folderOverlayRoot.draggingOutside = false
+                                folderOverlayRoot.dragFromIdx = -1
+                                folderOverlayRoot.dragOverIdx = -1
                             }
 
                             onClicked: (mouse) => {

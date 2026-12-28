@@ -16,6 +16,7 @@ KCM.SimpleKCM {
     property alias cfg_glassOpacity: opacitySlider.value
     property alias cfg_blurAmount: blurSlider.value
     property alias cfg_cornerRadius: radiusSpin.value
+    property alias cfg_gridDensity: densityCombo.currentIndex
     property alias cfg_popupAlign: alignCombo.currentIndex
     property alias cfg_popupCorner: cornerCombo.currentIndex
     property alias cfg_popupGap: gapSpin.value
@@ -154,6 +155,16 @@ KCM.SimpleKCM {
             enabled: bgStyleCombo.currentIndex !== 0
             from: 8
             to: 32
+        }
+
+        QQC2.ComboBox {
+            id: densityCombo
+            Kirigami.FormData.label: i18n("Izgara Yoğunluğu:")
+            model: [
+                i18n("Kompakt (Küçük Simgeler)"),
+                i18n("Dengeli (Varsayılan)"),
+                i18n("Geniş (Büyük Simgeler)")
+            ]
         }
 
         Kirigami.Separator {

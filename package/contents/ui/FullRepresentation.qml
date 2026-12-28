@@ -10,6 +10,22 @@ Item {
 
     required property PlasmoidItem plasmoidRoot
 
+    // ── Merkezi Hareket Tasarım Sistemi (KDE Sistem Animasyon Hızı / Reduced Motion Uyumlu) ──
+    // Profil: Akıcı ve Dengeli (Kirigami.Units.longDuration === 0 ise tüm süreler otomatik 0 ms olur)
+    readonly property bool animationsEnabled: Kirigami.Units.longDuration > 0
+    readonly property int animMicro: animationsEnabled ? Math.min(90, Kirigami.Units.veryShortDuration) : 0
+    readonly property int animFast: animationsEnabled ? Math.min(130, Kirigami.Units.shortDuration) : 0
+    readonly property int animStd: animationsEnabled ? Math.min(180, Kirigami.Units.shortDuration + 30) : 0
+    readonly property int animView: animationsEnabled ? Math.min(220, Math.round(Kirigami.Units.longDuration * 0.85)) : 0
+
+    // Pencere açılış giriş animasyonu durumu (panel kenarına bağlı yönlü hafif kayma + ölçek + opaklık)
+    property bool entranceShown: false
+    readonly property real entranceOffsetY: {
+        if (entranceShown || !animationsEnabled) return 0
+        if (Plasmoid.location === 3) return -10 // TopEdge: yukarıdan aşağı süzül
+        return 10 // BottomEdge / Floating: aşağıdan yukarı süzül
+    }
+
     // Güvenli minimum ve maksimum boyut sınırları
     readonly property int minBaseWidth: 380
     readonly property int minBaseHeight: 460
@@ -159,10 +175,17 @@ Item {
         if (isOpen) {
             closeGlassMenu()
             if (folderOverlay.isOpen) folderOverlay.closeFolder()
+            entranceShown = false
+            Qt.callLater(function () { fullRoot.entranceShown = true })
             searchBar.focusInput()
         } else {
+            entranceShown = false
             resetTransientState()
         }
+    }
+
+    Component.onCompleted: {
+        entranceShown = true
     }
 
     Connections {
@@ -239,6 +262,15 @@ Item {
         id: cardFrame
         anchors.fill: parent
         anchors.margins: fullRoot.shadowPad
+        opacity: fullRoot.entranceShown ? 1.0 : 0.0
+        scale: fullRoot.entranceShown ? 1.0 : 0.96
+        transform: Translate {
+            y: fullRoot.entranceOffsetY
+            Behavior on y { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
+        }
+
+        Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
 
         // Stil 1: Çerçevesiz buzlu saydam kart
         Rectangle {
@@ -250,6 +282,9 @@ Item {
             border.width: 1
             border.color: fullRoot.outerBorderColor
 
+            Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
+            Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
+
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1
@@ -258,6 +293,8 @@ Item {
                 color: "transparent"
                 border.width: 1
                 border.color: fullRoot.innerHighlightColor
+
+                Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
             }
         }
 
@@ -329,16 +366,28 @@ Item {
                         }
                     }
 
-                    // Orta içerik alanı
+                    // Orta içerik alanı (çapraz solma + hafif yönlü kayma geçişli görünümler)
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        clip: true
+
+                        readonly property bool inSearch: fullRoot.searchQuery.trim().length > 0
+                        readonly property bool inAllApps: !inSearch && fullRoot.showingAllApps
+                        readonly property bool inHome: !inSearch && !fullRoot.showingAllApps
 
                         // 1. Canlı Arama Sonuçları
                         SearchResultsView {
                             id: searchResultsView
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.trim().length > 0
+                            opacity: parent.inSearch ? 1.0 : 0.0
+                            visible: opacity > 0.01
+                            enabled: parent.inSearch
+                            transform: Translate {
+                                y: searchResultsView.parent.inSearch ? 0 : 8
+                                Behavior on y { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
+                            }
+                            Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
                             fullRoot: fullRoot
                             plasmoidRoot: fullRoot.plasmoidRoot
                         }
@@ -347,12 +396,19 @@ Item {
                         Flickable {
                             id: homeFlickable
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.trim().length === 0 && !fullRoot.showingAllApps
+                            opacity: parent.inHome ? 1.0 : 0.0
+                            visible: opacity > 0.01
+                            enabled: parent.inHome
                             clip: true
                             interactive: pinnedGrid.dragFromGridIndex < 0 && contentHeight > height
                             contentWidth: width
                             contentHeight: homeView.implicitHeight + 6
                             boundsBehavior: Flickable.StopAtBounds
+                            transform: Translate {
+                                x: homeFlickable.parent.inHome ? 0 : -14
+                                Behavior on x { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
+                            }
+                            Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
                             QQC2.ScrollBar.vertical: GlassScrollBar {
                                 fullRoot: fullRoot
@@ -389,7 +445,9 @@ Item {
                                         Accessible.role: Accessible.Button
                                         Accessible.name: i18n("Tüm Uygulamalar")
 
-                                        Behavior on color { ColorAnimation { duration: 120 } }
+                                        Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+                                        scale: allAppsMouse.pressed ? 0.96 : 1.0
+                                        Behavior on scale { NumberAnimation { duration: fullRoot.animMicro; easing.type: Easing.OutCubic } }
 
                                         RowLayout {
                                             id: allAppsBtnRow
@@ -462,7 +520,14 @@ Item {
                         AllAppsView {
                             id: allAppsView
                             anchors.fill: parent
-                            visible: fullRoot.searchQuery.trim().length === 0 && fullRoot.showingAllApps
+                            opacity: parent.inAllApps ? 1.0 : 0.0
+                            visible: opacity > 0.01
+                            enabled: parent.inAllApps
+                            transform: Translate {
+                                x: allAppsView.parent.inAllApps ? 0 : 14
+                                Behavior on x { NumberAnimation { duration: fullRoot.animView; easing.type: Easing.OutCubic } }
+                            }
+                            Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
                             fullRoot: fullRoot
                             plasmoidRoot: fullRoot.plasmoidRoot
                             onBackRequested: fullRoot.showingAllApps = false
@@ -486,6 +551,10 @@ Item {
             plasmoidRoot: fullRoot.plasmoidRoot
             onRenameRequested: (folderId, newName) => pinnedGrid.renameFolder(folderId, newName)
             onColorChangeRequested: (folderId, colorHex) => pinnedGrid.setFolderColor(folderId, colorHex)
+            onReorderAppRequested: (folderId, fromIdx, toIdx) => {
+                pinnedGrid.reorderFolderApp(folderId, fromIdx, toIdx)
+                folderOverlay.folderApps = pinnedGrid.getFolderApps(folderId)
+            }
             onRemoveAppRequested: (folderId, favId) => {
                 pinnedGrid.removeAppFromFolder(folderId, favId)
                 const updated = pinnedGrid.getFolderApps(folderId)

@@ -60,7 +60,9 @@ RowLayout {
             Accessible.role: Accessible.Button
             Accessible.name: modelData.label
 
-            Behavior on color { ColorAnimation { duration: 110 } }
+            scale: placeMouse.pressed ? 0.96 : 1.0
+            Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+            Behavior on scale { NumberAnimation { duration: fullRoot.animMicro; easing.type: Easing.OutCubic } }
 
             RowLayout {
                 anchors.centerIn: parent

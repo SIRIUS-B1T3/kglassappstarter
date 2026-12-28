@@ -16,6 +16,10 @@ ColumnLayout {
     // -1 = Tüm Kategoriler (bölümlere ayrılmış), >= 1 = belirli kategoriye odaklan
     property int selectedCategoryRow: -1
     property bool isListView: Plasmoid.configuration.allAppsListView
+    readonly property int densityMode: Plasmoid.configuration.gridDensity
+    readonly property int densityCellW: densityMode === 0 ? 90 : (densityMode === 2 ? 122 : 104)
+    readonly property int densityIconSz: densityMode === 0 ? 32 : (densityMode === 2 ? 46 : 38)
+    readonly property int densityCardH: densityMode === 0 ? 72 : (densityMode === 2 ? 92 : 80)
 
     spacing: 10
 
@@ -119,7 +123,7 @@ ColumnLayout {
             Accessible.role: Accessible.Button
             Accessible.name: allAppsRoot.isListView ? i18n("Izgara Görünümüne Geç") : i18n("Liste Görünümüne Geç")
 
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
 
             Kirigami.Icon {
                 anchors.centerIn: parent
@@ -157,7 +161,7 @@ ColumnLayout {
             Accessible.role: Accessible.Button
             Accessible.name: i18n("Geri")
 
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
 
             RowLayout {
                 id: backBtnRow
@@ -220,7 +224,7 @@ ColumnLayout {
                               ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.45)
                               : fullRoot.pillBorder
 
-                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
 
                 QQC2.Label {
                     id: allCatLbl
@@ -268,7 +272,7 @@ ColumnLayout {
                                   ? Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.45)
                                   : fullRoot.pillBorder
 
-                    Behavior on color { ColorAnimation { duration: 110 } }
+                    Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
 
                     RowLayout {
                         id: catPillRow
@@ -378,7 +382,7 @@ ColumnLayout {
                     GridLayout {
                         Layout.fillWidth: true
                         visible: !allAppsRoot.isListView
-                        columns: Math.max(3, Math.floor(sectionsCol.width / 104))
+                        columns: Math.max(3, Math.floor(sectionsCol.width / allAppsRoot.densityCellW))
                         columnSpacing: 4
                         rowSpacing: 4
 
@@ -391,7 +395,7 @@ ColumnLayout {
                                 required property var model
 
                                 Layout.fillWidth: true
-                                implicitHeight: Plasmoid.configuration.showAppSubtitles ? 90 : 80
+                                implicitHeight: Plasmoid.configuration.showAppSubtitles ? (allAppsRoot.densityCardH + 10) : allAppsRoot.densityCardH
                                 radius: 13
                                 antialiasing: true
                                 color: appMouse.pressed
@@ -402,8 +406,8 @@ ColumnLayout {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: model.display || ""
 
-                                Behavior on color { ColorAnimation { duration: 110 } }
-                                Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+                                Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -412,8 +416,8 @@ ColumnLayout {
 
                                     Kirigami.Icon {
                                         Layout.alignment: Qt.AlignHCenter
-                                        implicitWidth: 38
-                                        implicitHeight: 38
+                                        implicitWidth: allAppsRoot.densityIconSz
+                                        implicitHeight: allAppsRoot.densityIconSz
                                         source: appCard.model.decoration || "application-x-executable"
                                     }
 
@@ -483,7 +487,7 @@ ColumnLayout {
                                 Accessible.role: Accessible.ListItem
                                 Accessible.name: model.display || ""
 
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
 
                                 RowLayout {
                                     anchors.fill: parent

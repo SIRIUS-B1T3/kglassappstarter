@@ -13,9 +13,11 @@ Item {
     property var menuItems: []
     property int highlightedIndex: -1
     property bool isOpen: false
+    property int openOrigin: Item.TopLeft
 
     anchors.fill: parent
-    visible: isOpen
+    visible: isOpen || menuBox.opacity > 0.01
+    enabled: isOpen
     z: 70
 
     readonly property int menuPadding: 6
@@ -74,6 +76,13 @@ Item {
         }
         posY = Math.max(edgePad, Math.min(menuLayer.height - targetH - edgePad, posY))
 
+        // Açıldığı köşeye göre doğal transformOrigin seçimi
+        const alignRight = (relX + anchorItem.width / 2 > menuLayer.width / 2)
+        const openedAbove = (posY + targetH <= relY + 4)
+        openOrigin = openedAbove
+                     ? (alignRight ? Item.BottomRight : Item.BottomLeft)
+                     : (alignRight ? Item.TopRight : Item.TopLeft)
+
         menuBox.x = Math.round(posX)
         menuBox.y = Math.round(posY)
         highlightedIndex = -1
@@ -120,11 +129,12 @@ Item {
         id: menuBox
         width: menuLayer.computedWidth
         height: menuLayer.computedHeight
-        scale: menuLayer.isOpen ? 1.0 : 0.95
+        transformOrigin: menuLayer.openOrigin
+        scale: menuLayer.isOpen ? 1.0 : 0.92
         opacity: menuLayer.isOpen ? 1.0 : 0.0
 
-        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: 110 } }
+        Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
         Keys.onDownPressed: (event) => { menuLayer.moveHighlight(1); event.accepted = true }
         Keys.onUpPressed: (event) => { menuLayer.moveHighlight(-1); event.accepted = true }
@@ -220,7 +230,7 @@ Item {
                                 Accessible.role: Accessible.MenuItem
                                 Accessible.name: rowContainer.modelData.text || ""
 
-                                Behavior on color { ColorAnimation { duration: 90 } }
+                                Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
 
                                 RowLayout {
                                     anchors.fill: parent

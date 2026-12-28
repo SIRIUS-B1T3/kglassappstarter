@@ -112,7 +112,7 @@ ColumnLayout {
             Accessible.role: Accessible.ListItem
             Accessible.name: docRow.model.display || ""
 
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
 
             RowLayout {
                 anchors.fill: parent
@@ -135,15 +135,21 @@ ColumnLayout {
                     elide: Text.ElideRight
                 }
 
-                // Hover bağlam menüsü düğmesi
+                // Hover bağlam menüsü düğmesi (yumuşak solma + ölçek)
                 Rectangle {
                     id: moreBtn
                     implicitWidth: 24
                     implicitHeight: 24
                     radius: 8
                     antialiasing: true
-                    visible: docMouse.containsMouse || moreMouse.containsMouse
+                    opacity: docMouse.containsMouse || moreMouse.containsMouse ? 1.0 : 0.0
+                    scale: docMouse.containsMouse || moreMouse.containsMouse ? 1.0 : 0.80
+                    visible: opacity > 0.01
                     color: moreMouse.containsMouse ? fullRoot.pillHoverBg : "transparent"
+
+                    Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
 
                     Kirigami.Icon {
                         anchors.centerIn: parent

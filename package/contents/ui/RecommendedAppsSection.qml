@@ -104,7 +104,9 @@ ColumnLayout {
                 Accessible.role: Accessible.Button
                 Accessible.name: title
 
-                Behavior on color { ColorAnimation { duration: 110 } }
+                scale: recMouse.pressed ? 0.97 : 1.0
+                Behavior on color { ColorAnimation { duration: fullRoot.animFast } }
+                Behavior on scale { NumberAnimation { duration: fullRoot.animMicro; easing.type: Easing.OutCubic } }
 
                 RowLayout {
                     anchors.fill: parent

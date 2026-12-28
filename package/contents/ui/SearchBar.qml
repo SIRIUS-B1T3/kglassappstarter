@@ -46,22 +46,24 @@ Item {
                       : fullRoot.pillBorder
         clip: true
 
-        Behavior on color { ColorAnimation { duration: 150 } }
-        Behavior on border.color { ColorAnimation { duration: 150 } }
+        Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
+        Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
 
         // Subtle bottom blue accent line when focused (matching the design)
         Rectangle {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
+            anchors.leftMargin: searchField.activeFocus ? 14 : 26
+            anchors.rightMargin: searchField.activeFocus ? 14 : 26
             height: 2
             radius: 1
             color: fullRoot.accentColor
-            opacity: searchField.activeFocus ? 0.9 : 0.35
+            opacity: searchField.activeFocus ? 0.9 : 0.30
 
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on anchors.leftMargin { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
+            Behavior on anchors.rightMargin { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: fullRoot.animStd } }
         }
 
         RowLayout {
@@ -98,16 +100,23 @@ Item {
                 Keys.onUpPressed: searchBarRoot.upPressed()
             }
 
-            // Clear button when query is non-empty
+            // Clear button when query is non-empty (scale + opacity giriş/çıkış animasyonu)
             Item {
                 implicitWidth: 24
                 implicitHeight: 24
-                visible: searchField.text.length > 0
+                opacity: searchField.text.length > 0 ? 1.0 : 0.0
+                scale: searchField.text.length > 0 ? (clearMouse.pressed ? 0.88 : 1.0) : 0.72
+                visible: opacity > 0.01
+                enabled: searchField.text.length > 0
+
+                Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
                 Rectangle {
                     anchors.fill: parent
                     radius: width / 2
                     color: clearMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+                    Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
                 }
 
                 Kirigami.Icon {
