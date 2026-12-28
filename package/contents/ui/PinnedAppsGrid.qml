@@ -12,7 +12,7 @@ Item {
     required property Item fullRoot
     required property PlasmoidItem plasmoidRoot
 
-    signal openFolderRequested(string folderId, string folderName, var folderApps, string folderColor, bool autoFocusName)
+    signal openFolderRequested(string folderId, string folderName, var folderApps, string folderColor, bool autoFocusName, var anchorItem)
 
     readonly property var activeModel: {
         if (plasmoidRoot.favoritesModel.count > 0) {
@@ -193,7 +193,8 @@ Item {
         const item = displayModel.get(slotIndex)
         if (!item) return
         if (item.itemType === "folder") {
-            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "", false)
+            const tile = appGrid.itemAtIndex(slotIndex)
+            openFolderRequested(item.folderId, item.title, getFolderApps(item.folderId), item.folderColor || "", false, tile)
         } else {
             launchByRowOrFavId(item.sourceRow, item.favoriteId)
         }
@@ -371,14 +372,14 @@ Item {
                 text: i18n("Klasörü Aç"),
                 icon: "folder-open",
                 callback: function () {
-                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", false)
+                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", false, anchorItem)
                 }
             },
             {
                 text: i18n("Yeniden Adlandır"),
                 icon: "edit-rename",
                 callback: function () {
-                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", true)
+                    gridRoot.openFolderRequested(folderId, folderName, gridRoot.getFolderApps(folderId), folderColor || "", true, anchorItem)
                 }
             },
             { separator: true },
@@ -470,7 +471,7 @@ Item {
 
             function triggerActivate() {
                 if (isFolder) {
-                    gridRoot.openFolderRequested(folderId, title, gridRoot.getFolderApps(folderId), folderColor, false)
+                    gridRoot.openFolderRequested(folderId, title, gridRoot.getFolderApps(folderId), folderColor, false, folderBadge)
                 } else {
                     gridRoot.launchByRowOrFavId(sourceRow, favoriteId)
                 }
@@ -478,7 +479,7 @@ Item {
 
             function triggerContextMenu() {
                 if (isFolder) {
-                    gridRoot.openFolderContextMenu(tileBg, folderId, title, folderColor)
+                    gridRoot.openFolderContextMenu(folderBadge, folderId, title, folderColor)
                 } else {
                     gridRoot.openAppContextMenu(tileBg, sourceRow, favoriteId)
                 }
@@ -532,6 +533,7 @@ Item {
                     }
 
                     Rectangle {
+                        id: folderBadge
                         visible: tileWrapper.isFolder
                         Layout.alignment: Qt.AlignHCenter
                         implicitWidth: 44

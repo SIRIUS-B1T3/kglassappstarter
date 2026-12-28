@@ -467,8 +467,8 @@ Item {
                                 Layout.fillHeight: true
                                 fullRoot: fullRoot
                                 plasmoidRoot: fullRoot.plasmoidRoot
-                                onOpenFolderRequested: (id, name, apps, colorHex, autoFocusName) => {
-                                    folderOverlay.openFolder(id, name, apps, colorHex, !!autoFocusName)
+                                onOpenFolderRequested: (id, name, apps, colorHex, autoFocusName, anchorItem) => {
+                                    folderOverlay.openFolder(id, name, apps, colorHex, !!autoFocusName, anchorItem)
                                 }
                             }
 
@@ -524,7 +524,7 @@ Item {
             }
             onReorderAppRequested: (folderId, fromIdx, toIdx) => {
                 pinnedGrid.reorderFolderApp(folderId, fromIdx, toIdx)
-                folderOverlay.folderApps = pinnedGrid.getFolderApps(folderId)
+                folderOverlay.syncApps(pinnedGrid.getFolderApps(folderId))
             }
             onRemoveAppRequested: (folderId, favId) => {
                 pinnedGrid.removeAppFromFolder(folderId, favId)
@@ -532,7 +532,7 @@ Item {
                 if (updated.length <= 1) {
                     folderOverlay.closeFolder()
                 } else {
-                    folderOverlay.folderApps = updated
+                    folderOverlay.syncApps(updated)
                 }
             }
             onLaunchAppRequested: (sourceRow, favId) => {
