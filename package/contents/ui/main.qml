@@ -78,6 +78,33 @@ PlasmoidItem {
         id: procRunner
     }
 
+    // Arka plan güncelleme yöneticisi (kglasscontrol uyumlu)
+    readonly property var updater: updaterObj
+    Updater {
+        id: updaterObj
+        repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
+        currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
+                        ? Plasmoid.metaData.version
+                        : "1.1.0"
+        createBackup: !!Plasmoid.configuration.createBackup
+    }
+
+    Timer {
+        id: startupUpdateTimer
+        interval: 6000
+        running: Plasmoid.configuration.autoCheckUpdates
+        repeat: false
+        onTriggered: updaterObj.checkUpdates(Plasmoid.configuration.autoInstallUpdates)
+    }
+
+    Timer {
+        id: periodicUpdateTimer
+        interval: 2 * 60 * 60 * 1000
+        running: Plasmoid.configuration.autoCheckUpdates
+        repeat: true
+        onTriggered: updaterObj.checkUpdates(Plasmoid.configuration.autoInstallUpdates)
+    }
+
     // Gizli pano yardımcısı
     TextEdit {
         id: clipboardHelper

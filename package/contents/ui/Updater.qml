@@ -1,36 +1,39 @@
 import QtQuick
 import org.kde.plasma.plasma5support as P5Support
 
-// Onay tabanlı GitHub Releases sürüm denetimi ve güncelleme yöneticisi (sessiz kurulum yapmaz)
+// GitHub Releases üzerinden sürüm denetimi, güncelleme, yerel yedekleme ve eski sürüme geri dönüş yöneticisi
+// (SIRIUS-B1T3/kglasscontrol güncelleme alt sisteminden KGlass App Starter için uyarlanmıştır)
 Item {
-    id: updaterRoot
+    id: up
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.0.0"
-
+    property string currentVersion: "1.1.0"
+    property bool createBackup: false
+    property string backupDir: "~/.local/share/kglassappstarter/backups"
+    property string backupsTotalSize: ""
     property bool checking: false
     property bool installing: false
-    property bool updateAvailable: false
     property bool needsRestart: false
-    property string latestVersion: ""
-    property string releaseName: ""
-    property string releaseNotes: ""
-    property string releaseUrl: ""
+    property real lastCheckAt: 0
     property string statusText: ""
     property string errorText: ""
+    property var releases: []
+    property var localBackups: []
+    property var latestRelease: null
+    property bool updateAvailable: false
+    property bool _autoInstallPending: false
 
-    property var _callbacks: ({})
+    readonly property string pluginId: "com.github.sirius.kglassappstarter"
+
+    function shq(s) { return "'" + String(s || "").replace(/'/g, "'\\''") + "'" }
 
     // Semver karşılaştırma: a > b -> 1, a < b -> -1, eşit -> 0
     function compareVersions(a, b) {
         function parse(v) {
             const clean = String(v || "").trim().replace(/^[vV]/, "")
             const parts = clean.split("-")
-            const nums = parts[0].split(".").map(function (x) {
-                const n = parseInt(x, 10)
-                return isNaN(n) ? 0 : n
-            })
+            const nums = parts[0].split(".").map(function (x) { const n = parseInt(x, 10); return isNaN(n) ? 0 : n })
             return { nums: nums, pre: parts.length > 1 ? parts[1] : "" }
         }
         const pa = parse(a)
@@ -46,119 +49,290 @@ Item {
         return pa.pre === pb.pre ? 0 : (pa.pre > pb.pre ? 1 : -1)
     }
 
-    function safeRepoSlug() {
-        const clean = String(repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/^\/+|\/+$/g, "")
-        return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(clean) ? clean : "SIRIUS-B1T3/kglassappstarter"
-    }
-
+    property var callbacks: ({})
     P5Support.DataSource {
-        id: execSource
+        id: exec
         engine: "executable"
         connectedSources: []
         onNewData: (sourceName, data) => {
-            execSource.disconnectSource(sourceName)
-            const cb = updaterRoot._callbacks[sourceName]
+            exec.disconnectSource(sourceName)
+            const cb = up.callbacks[sourceName]
             if (cb) {
-                delete updaterRoot._callbacks[sourceName]
+                delete up.callbacks[sourceName]
                 cb(data["stdout"] || "", data["stderr"] || "", data["exit code"] || 0)
             }
         }
     }
 
-    function runCmd(cmd, cb) {
-        if (cb) _callbacks[cmd] = cb
-        execSource.connectSource(cmd)
+    function run(cmd, cb) {
+        if (cb) callbacks[cmd] = cb
+        exec.connectSource(cmd)
     }
 
-    function refreshInstalledVersion() {
-        const cmd = "grep -o '\"Version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"' \"$HOME/.local/share/plasma/plasmoids/com.github.sirius.kglassappstarter/metadata.json\" 2>/dev/null | head -1 | cut -d'\"' -f4"
-        runCmd(cmd, function (out) {
+    function refreshVersion(doneCb) {
+        const cmd = "grep -o '\"Version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"' \"$HOME/.local/share/plasma/plasmoids/" + pluginId + "/metadata.json\" 2>/dev/null | head -1 | cut -d'\"' -f4"
+        run(cmd, function (out) {
             const v = (out || "").trim()
-            if (v.length > 0) currentVersion = v
+            if (v !== "") currentVersion = v
+            if (doneCb) doneCb(currentVersion)
         })
     }
 
-    function checkForUpdates() {
+    function refreshBackups() {
+        const cmd = "B=\"$HOME/.local/share/kglassappstarter/backups\"; "
+                  + "if [ -d \"$B\" ]; then "
+                  + "echo \"##total=$(du -sh \"$B\" 2>/dev/null | awk '{print $1}')\"; "
+                  + "for d in \"$B\"/*/; do [ -d \"$d\" ] || continue; "
+                  + "n=$(basename \"$d\"); s=$(du -sh \"$d\" 2>/dev/null | awk '{print $1}'); "
+                  + "echo \"$n|$s\"; done | sort -Vr; fi"
+        run(cmd, function (out) {
+            const arr = []
+            let tot = ""
+            const lines = out.trim().split("\n")
+            for (let i = 0; i < lines.length; i++) {
+                const l = lines[i].trim()
+                if (l.indexOf("##total=") === 0) { tot = l.substring(8).trim(); continue }
+                if (l !== "") {
+                    const p = l.split("|")
+                    arr.push({ version: p[0], size: p.length > 1 ? p[1] : "" })
+                }
+            }
+            backupsTotalSize = arr.length > 0 ? tot : ""
+            localBackups = arr
+        })
+    }
+
+    function deleteBackup(ver) {
+        if (!ver || installing) return
+        const safeVer = String(ver).replace(/[^A-Za-z0-9._-]/g, "_")
+        if (!safeVer || safeVer === "." || safeVer === "..") return
+        run("rm -rf \"$HOME/.local/share/kglassappstarter/backups/" + safeVer + "\" && echo OK", function () {
+            statusText = "v" + ver + " yedeği silindi."
+            refreshBackups()
+        })
+    }
+
+    function deleteAllBackups() {
+        if (installing) return
+        run("rm -rf \"$HOME/.local/share/kglassappstarter/backups\" && echo OK", function () {
+            statusText = "Tüm yerel yedekler silindi."
+            refreshBackups()
+        })
+    }
+
+    function openBackupDir() {
+        run("mkdir -p \"$HOME/.local/share/kglassappstarter/backups\" && nohup setsid xdg-open \"$HOME/.local/share/kglassappstarter/backups\" >/dev/null 2>&1 &")
+    }
+
+    function restartPlasma(preMsg, doneMsg) {
+        const warnBody = preMsg || "Güncelleme uygulanması için KDE Plasma 3 saniye içinde yeniden başlatılacak…"
+        const okBody = doneMsg || ("KGlass Uygulama Başlatıcı (v" + currentVersion + ") başarıyla güncellendi ve Plasma yenilendi!")
+        const helper = [
+            "#!/usr/bin/env bash",
+            "send_notif() {",
+            "  local icon=\"$1\" title=\"$2\" body=\"$3\"",
+            "  if command -v notify-send >/dev/null 2>&1; then",
+            "    notify-send -a 'KGlass Uygulama Başlatıcı' -i \"$icon\" \"$title\" \"$body\" >/dev/null 2>&1 || true",
+            "  else",
+            "    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
+                + "--method org.freedesktop.Notifications.Notify 'KGlass Uygulama Başlatıcı' 0 \"$icon\" \"$title\" \"$body\" '[]' '{}' 5000 >/dev/null 2>&1 || true",
+            "  fi",
+            "}",
+            "send_notif 'system-software-update' 'Plasma Yeniden Başlatılıyor' " + shq(warnBody),
+            "sleep 3",
+            "if systemctl --user is-active --quiet plasma-plasmashell 2>/dev/null; then",
+            "  systemctl --user restart plasma-plasmashell",
+            "else",
+            "  kquitapp6 plasmashell >/dev/null 2>&1 || killall plasmashell >/dev/null 2>&1 || true",
+            "  sleep 1",
+            "  nohup plasmashell --no-respawn >/dev/null 2>&1 </dev/null &",
+            "fi",
+            "for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do",
+            "  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus "
+                + "--method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null | grep -q true; then",
+            "    sleep 1.5",
+            "    break",
+            "  fi",
+            "  sleep 1",
+            "done",
+            "send_notif 'emblem-default' 'Güncelleme Başarılı' " + shq(okBody),
+            "rm -f \"$0\""
+        ].join("\n") + "\n"
+        const launch = "printf '%s' " + shq(helper) + " > /tmp/kglassappstarter-restart.sh && chmod +x /tmp/kglassappstarter-restart.sh && "
+                     + "(systemd-run --user --no-block --collect /usr/bin/bash /tmp/kglassappstarter-restart.sh </dev/null >/dev/null 2>&1 || "
+                     + "setsid -f /usr/bin/bash /tmp/kglassappstarter-restart.sh </dev/null >/dev/null 2>&1)"
+        run(launch)
+    }
+
+    function checkUpdates(autoInstall) {
         if (checking || installing) return
+        const cleanRepo = String(repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "")
+        if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(cleanRepo)) {
+            errorText = "Geçersiz GitHub deposu: " + repo
+            return
+        }
         checking = true
         errorText = ""
-        statusText = i18n("Güncellemeler denetleniyor...")
-        updateAvailable = false
-        latestVersion = ""
-        releaseName = ""
-        releaseNotes = ""
-        releaseUrl = ""
+        statusText = "GitHub sürümleri denetleniyor…"
+        _autoInstallPending = !!autoInstall
+        lastCheckAt = Date.now()
 
-        const slug = safeRepoSlug()
-        const url = "https://api.github.com/repos/" + slug + "/releases/latest"
-        const cmd = "curl -fsSL --max-time 12 -H 'Accept: application/vnd.github+json' '" + url + "'"
-
-        runCmd(cmd, function (stdout, stderr, exitCode) {
-            checking = false
-            if (exitCode !== 0 || !stdout || stdout.trim().length === 0) {
-                errorText = i18n("Sürüm bilgisi alınamadı. Ağ bağlantısını veya GitHub Releases sayfasını kontrol edin.")
-                statusText = ""
-                return
-            }
-            try {
-                const json = JSON.parse(stdout)
-                if (json.message && !json.tag_name) {
-                    errorText = i18n("Yayınlanmış sürüm (GitHub Release) bulunamadı.")
+        refreshVersion(function () {
+            const cmd = "curl -fsSL --connect-timeout 8 --max-time 15 -H 'Accept: application/vnd.github+json' "
+                      + shq("https://api.github.com/repos/" + cleanRepo + "/releases?per_page=20")
+            run(cmd, function (out, err, code) {
+                checking = false
+                if (code !== 0 || !out.trim()) {
+                    errorText = "Sürümler alınamadı (ağ hatası veya henüz release yayınlanmamış)."
                     statusText = ""
                     return
                 }
-                const tag = String(json.tag_name || "").trim()
-                if (tag.length === 0) {
-                    errorText = i18n("Geçersiz sürüm yanıtı alındı.")
+                try {
+                    const raw = JSON.parse(out)
+                    if (!Array.isArray(raw)) {
+                        errorText = (raw && raw.message) ? raw.message : "Beklenmeyen API yanıtı."
+                        statusText = ""
+                        return
+                    }
+                    const list = []
+                    for (let i = 0; i < raw.length; i++) {
+                        const r = raw[i]
+                        if (r.draft) continue
+                        let dl = r.tarball_url || ""
+                        let isZip = false
+                        if (Array.isArray(r.assets)) {
+                            for (let j = 0; j < r.assets.length; j++) {
+                                const a = r.assets[j]
+                                if (/\.(plasmoid|zip)$/i.test(a.name || "")) {
+                                    dl = a.browser_download_url
+                                    isZip = true
+                                    break
+                                }
+                            }
+                        }
+                        const tag = r.tag_name || ""
+                        const ver = tag.replace(/^[vV]/, "")
+                        list.push({
+                            tag: tag,
+                            version: ver,
+                            name: r.name || tag,
+                            body: (r.body || "").trim(),
+                            publishedAt: (r.published_at || "").slice(0, 10),
+                            downloadUrl: dl,
+                            isZip: isZip,
+                            prerelease: !!r.prerelease
+                        })
+                    }
+                    releases = list
+                    let latest = null
+                    for (let k = 0; k < list.length; k++) {
+                        if (!list[k].prerelease) { latest = list[k]; break }
+                    }
+                    if (!latest && list.length > 0) latest = list[0]
+                    latestRelease = latest
+                    updateAvailable = latest !== null && compareVersions(latest.version, currentVersion) > 0
+                    if (list.length === 0) {
+                        statusText = "Bu depoda henüz yayınlanmış sürüm (release) yok."
+                    } else if (updateAvailable) {
+                        statusText = "Yeni sürüm mevcut: " + latest.tag
+                        if (_autoInstallPending) {
+                            _autoInstallPending = false
+                            installRelease(latest)
+                        }
+                    } else {
+                        statusText = "Güncelsiniz (v" + currentVersion + ")."
+                    }
+                } catch (e) {
+                    errorText = "Sürüm listesi çözümlenemedi."
                     statusText = ""
-                    return
                 }
-                latestVersion = tag.replace(/^[vV]/, "")
-                releaseName = String(json.name || tag)
-                releaseNotes = String(json.body || i18n("Sürüm notu belirtilmemiş."))
-                releaseUrl = String(json.html_url || ("https://github.com/" + slug + "/releases"))
-
-                if (compareVersions(latestVersion, currentVersion) > 0) {
-                    updateAvailable = true
-                    statusText = i18n("Yeni sürüm mevcut: v%1 (Yüklü: v%2)", latestVersion, currentVersion)
-                } else {
-                    updateAvailable = false
-                    statusText = i18n("Eklenti güncel (v%1).", currentVersion)
-                }
-            } catch (e) {
-                errorText = i18n("Sürüm yanıtı ayrıştırılamadı.")
-                statusText = ""
-            }
+            })
         })
     }
 
-    // Yalnızca kullanıcının açık onayıyla çağrılır
-    function installApprovedUpdate() {
-        if (installing || checking) return
+    function installRelease(rel) {
+        if (!rel || !rel.downloadUrl || installing) return
         installing = true
+        needsRestart = false
         errorText = ""
-        statusText = i18n("Güncelleme indiriliyor ve kuruluyor...")
+        statusText = rel.tag + " indiriliyor ve kuruluyor…"
 
-        const slug = safeRepoSlug()
-        const installUrl = "https://raw.githubusercontent.com/" + slug + "/main/install.sh"
-        const cmd = "curl -fsSL --max-time 25 '" + installUrl + "' | bash"
+        const curVer = String(currentVersion || "backup").replace(/[^A-Za-z0-9._-]/g, "_")
+        const script = [
+            "set -e",
+            "CUR=\"$HOME/.local/share/plasma/plasmoids/" + pluginId + "\"",
+            createBackup
+                ? ("BROOT=\"$HOME/.local/share/kglassappstarter/backups\"; BDIR=\"$BROOT/" + curVer + "\"; "
+                   + "if [ -d \"$CUR\" ] && [ ! -d \"$BDIR\" ]; then mkdir -p \"$BDIR\"; cp -a \"$CUR/.\" \"$BDIR/\"; fi; "
+                   + "ls -1 \"$BROOT\" 2>/dev/null | sort -Vr | tail -n +4 | while read -r old; do [ -n \"$old\" ] && rm -rf \"$BROOT/$old\"; done")
+                : ":",
+            "TMP=$(mktemp -d)",
+            "trap 'rm -rf \"$TMP\"' EXIT",
+            "ARCH=\"$TMP/pkg\"",
+            "curl -fsSL --connect-timeout 10 --max-time 60 -L " + shq(rel.downloadUrl) + " -o \"$ARCH\"",
+            rel.isZip ? "mkdir -p \"$TMP/src\" && unzip -q \"$ARCH\" -d \"$TMP/src\"" : "mkdir -p \"$TMP/src\" && tar -xzf \"$ARCH\" -C \"$TMP/src\"",
+            "META=$(find \"$TMP/src\" -maxdepth 4 -name metadata.json -exec grep -l '" + pluginId + "' {} + | head -1)",
+            "if [ -z \"$META\" ]; then echo 'NO_META' >&2; exit 2; fi",
+            "PKG=$(dirname \"$META\")",
+            "kpackagetool6 -t Plasma/Applet -u \"$PKG\" >/dev/null 2>&1 || { kpackagetool6 -t Plasma/Applet -r " + pluginId + " >/dev/null 2>&1 || true; rm -rf \"$CUR\"; kpackagetool6 -t Plasma/Applet -i \"$PKG\"; }",
+            "echo 'UPDATE_OK'"
+        ].join("\n")
 
-        runCmd(cmd, function (stdout, stderr, exitCode) {
+        run("bash -c " + shq(script), function (out, err, code) {
             installing = false
-            if (exitCode !== 0) {
-                errorText = i18n("Güncelleme kurulumu başarısız oldu: %1", (stderr || stdout || "").trim().slice(0, 180))
+            refreshBackups()
+            if (code === 0 && out.indexOf("UPDATE_OK") >= 0) {
+                currentVersion = rel.version
+                statusText = rel.tag + " kuruldu! Plasma 3 saniye içinde yeniden başlatılacak…"
+                updateAvailable = false
+                needsRestart = true
+                restartPlasma(
+                    rel.tag + " kuruldu. Değişikliklerin geçerli olması için KDE Plasma 3 saniye içinde yeniden başlatılacak…",
+                    "KGlass Uygulama Başlatıcı " + rel.tag + " başarıyla kuruldu ve Plasma yenilendi!"
+                )
+            } else {
+                errorText = "Kurulum başarısız: " + (err.trim() || ("hata kodu " + code))
                 statusText = ""
-                return
             }
-            needsRestart = true
-            updateAvailable = false
-            refreshInstalledVersion()
-            statusText = i18n("Güncelleme kuruldu. Değişikliklerin etkinleşmesi için Plasma panelini yenileyin.")
         })
     }
 
-    function cancelInstallState() {
+    function restoreBackup(ver) {
+        if (!ver || installing) return
+        installing = true
+        needsRestart = false
         errorText = ""
-        statusText = i18n("Güncelleme iptal edildi.")
+        statusText = "v" + ver + " yedeği geri yükleniyor…"
+
+        const safeVer = String(ver).replace(/[^A-Za-z0-9._-]/g, "_")
+        const script = [
+            "set -e",
+            "SRC=\"$HOME/.local/share/kglassappstarter/backups/" + safeVer + "\"",
+            "CUR=\"$HOME/.local/share/plasma/plasmoids/" + pluginId + "\"",
+            "if [ ! -f \"$SRC/metadata.json\" ]; then echo 'NO_BACKUP' >&2; exit 2; fi",
+            "kpackagetool6 -t Plasma/Applet -u \"$SRC\" >/dev/null 2>&1 || { kpackagetool6 -t Plasma/Applet -r " + pluginId + " >/dev/null 2>&1 || true; rm -rf \"$CUR\"; kpackagetool6 -t Plasma/Applet -i \"$SRC\"; }",
+            "echo 'RESTORE_OK'"
+        ].join("\n")
+
+        run("bash -c " + shq(script), function (out, err, code) {
+            installing = false
+            if (code === 0 && out.indexOf("RESTORE_OK") >= 0) {
+                currentVersion = ver
+                statusText = "v" + ver + " geri yüklendi! Plasma 3 saniye içinde yeniden başlatılacak…"
+                needsRestart = true
+                restartPlasma(
+                    "v" + ver + " yedeği geri yüklendi. KDE Plasma 3 saniye içinde yeniden başlatılacak…",
+                    "KGlass Uygulama Başlatıcı v" + ver + " sürümüne başarıyla geri döndürüldü!"
+                )
+            } else {
+                errorText = "Geri yükleme başarısız: " + (err.trim() || ("hata kodu " + code))
+                statusText = ""
+            }
+        })
+    }
+
+    Component.onCompleted: {
+        refreshVersion()
+        refreshBackups()
     }
 }
