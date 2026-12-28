@@ -34,6 +34,90 @@ Rectangle {
         id: sessionManager
     }
 
+    function openPowerMenu() {
+        const items = []
+
+        if (sessionManager.canLock) {
+            items.push({
+                text: i18n("Ekranı Kilitle"),
+                icon: "system-lock-screen",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.lock()
+                }
+            })
+        }
+        if (sessionManager.canSwitchUser) {
+            items.push({
+                text: i18n("Kullanıcı Değiştir"),
+                icon: "system-switch-user",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.switchUser()
+                }
+            })
+        }
+        if (sessionManager.canSuspend) {
+            items.push({
+                text: i18n("Uyku"),
+                icon: "system-suspend",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.suspend()
+                }
+            })
+        }
+        if (sessionManager.canHibernate) {
+            items.push({
+                text: i18n("Hazırda Beklet"),
+                icon: "system-suspend-hibernate",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.hibernate()
+                }
+            })
+        }
+        if (sessionManager.canLogout) {
+            items.push({
+                text: i18n("Oturumu Kapat"),
+                icon: "system-log-out",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestLogout()
+                }
+            })
+        }
+
+        if (items.length > 0 && (sessionManager.canReboot || sessionManager.canShutdown)) {
+            items.push({ separator: true })
+        }
+
+        if (sessionManager.canReboot) {
+            items.push({
+                text: i18n("Yeniden Başlat"),
+                icon: "system-reboot",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestReboot()
+                }
+            })
+        }
+        if (sessionManager.canShutdown) {
+            items.push({
+                text: i18n("Kapat"),
+                icon: "system-shutdown",
+                callback: function () {
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestShutdown()
+                }
+            })
+        }
+
+        if (items.length > 0) {
+            fullRoot.showGlassMenu(powerBtn, items, true)
+        }
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 22
@@ -47,6 +131,9 @@ Rectangle {
             radius: 19
             antialiasing: true
             color: userMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+
+            Accessible.role: Accessible.Button
+            Accessible.name: i18n("Kullanıcı Hesabı Ayarları")
 
             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -149,14 +236,18 @@ Rectangle {
             Layout.fillWidth: true
         }
 
-        // Power button + popup menu
+        // Power button (opens frosted GlassMenu with verified SessionManagement actions)
         Rectangle {
             id: powerBtn
             implicitWidth: 34
             implicitHeight: 34
             radius: width / 2
             antialiasing: true
-            color: powerMouse.containsMouse || powerMenu.visible ? fullRoot.itemHoverBg : "transparent"
+            visible: Plasmoid.configuration.showPowerButton
+            color: powerMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+
+            Accessible.role: Accessible.Button
+            Accessible.name: i18n("Güç ve Oturum Seçenekleri")
 
             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -173,73 +264,11 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (powerMenu.visible) {
-                        powerMenu.close()
-                    } else {
-                        powerMenu.popup(powerBtn, 0, -powerMenu.implicitHeight - 6)
-                    }
-                }
+                onClicked: footerRoot.openPowerMenu()
             }
 
-            QQC2.ToolTip.visible: powerMouse.containsMouse && !powerMenu.visible
-            QQC2.ToolTip.text: i18n("Güç Seçenekleri")
-
-            QQC2.Menu {
-                id: powerMenu
-
-                QQC2.MenuItem {
-                    text: i18n("Kilitle")
-                    icon.name: "system-lock-screen"
-                    visible: sessionManager.canLock
-                    onTriggered: {
-                        plasmoidRoot.closeLauncher()
-                        sessionManager.lock()
-                    }
-                }
-
-                QQC2.MenuItem {
-                    text: i18n("Uyku")
-                    icon.name: "system-suspend"
-                    visible: sessionManager.canSuspend
-                    onTriggered: {
-                        plasmoidRoot.closeLauncher()
-                        sessionManager.suspend()
-                    }
-                }
-
-                QQC2.MenuItem {
-                    text: i18n("Oturumu Kapat")
-                    icon.name: "system-log-out"
-                    visible: sessionManager.canLogout
-                    onTriggered: {
-                        plasmoidRoot.closeLauncher()
-                        sessionManager.requestLogout()
-                    }
-                }
-
-                QQC2.MenuSeparator {}
-
-                QQC2.MenuItem {
-                    text: i18n("Yeniden Başlat")
-                    icon.name: "system-reboot"
-                    visible: sessionManager.canReboot
-                    onTriggered: {
-                        plasmoidRoot.closeLauncher()
-                        sessionManager.requestReboot()
-                    }
-                }
-
-                QQC2.MenuItem {
-                    text: i18n("Kapat")
-                    icon.name: "system-shutdown"
-                    visible: sessionManager.canShutdown
-                    onTriggered: {
-                        plasmoidRoot.closeLauncher()
-                        sessionManager.requestShutdown()
-                    }
-                }
-            }
+            QQC2.ToolTip.visible: powerMouse.containsMouse && !fullRoot.hasOpenMenu
+            QQC2.ToolTip.text: i18n("Güç ve Oturum Seçenekleri")
         }
 
         // System Settings gear button
@@ -249,7 +278,11 @@ Rectangle {
             implicitHeight: 34
             radius: width / 2
             antialiasing: true
+            visible: Plasmoid.configuration.showSettingsButton
             color: settingsMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+
+            Accessible.role: Accessible.Button
+            Accessible.name: i18n("Sistem Ayarları")
 
             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -272,7 +305,7 @@ Rectangle {
                 }
             }
 
-            QQC2.ToolTip.visible: settingsMouse.containsMouse
+            QQC2.ToolTip.visible: settingsMouse.containsMouse && !fullRoot.hasOpenMenu
             QQC2.ToolTip.text: i18n("Sistem Ayarları")
         }
     }

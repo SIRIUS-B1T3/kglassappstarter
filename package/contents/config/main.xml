@@ -14,8 +14,17 @@
             <default>2</default>
         </entry>
         <entry name="glassTheme" type="Int">
-            <!-- 0 = Light Glass, 1 = Dark Glass, 2 = Auto (Plasma Theme) -->
-            <default>0</default>
+            <!-- 0 = Açık Buzlu Cam, 1 = Koyu Buzlu Cam, 2 = Otomatik (Plasma Teması) -->
+            <default>2</default>
+        </entry>
+        <entry name="useCustomBgColors" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="darkBgColor" type="String">
+            <default>#1c212b</default>
+        </entry>
+        <entry name="lightBgColor" type="String">
+            <default>#f2f5fa</default>
         </entry>
         <entry name="glassOpacity" type="Double">
             <default>0.78</default>
@@ -26,24 +35,84 @@
         <entry name="cornerRadius" type="Int">
             <default>22</default>
         </entry>
+        <entry name="popupWidth" type="Int">
+            <default>480</default>
+        </entry>
+        <entry name="popupHeight" type="Int">
+            <default>592</default>
+        </entry>
+        <entry name="popupAlign" type="Int">
+            <!-- 0 = Akıllı Otomatik, 1 = Sola Hizala, 2 = Ortala, 3 = Sağa Hizala, 4 = Sabit Ekran Konumu -->
+            <default>0</default>
+        </entry>
+        <entry name="popupCorner" type="Int">
+            <!-- 0=Sol Üst, 1=Orta Üst, 2=Sağ Üst, 3=Sol Alt, 4=Orta Alt, 5=Sağ Alt -->
+            <default>4</default>
+        </entry>
+        <entry name="popupGap" type="Int">
+            <default>8</default>
+        </entry>
+        <entry name="popupOffsetX" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="appFolders" type="String">
+            <!-- JSON dizisi: [{"id":"f1","name":"Klasör","apps":["app1.desktop","app2.desktop"]}] -->
+            <default>[]</default>
+        </entry>
+        <entry name="defaultView" type="Int">
+            <!-- 0 = Ana Ekran (Uygulamalar + Önerilenler), 1 = Tüm Uygulamalar -->
+            <default>0</default>
+        </entry>
+        <entry name="rememberLastView" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="allAppsListView" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="appNameFormat" type="Int">
+            <!-- 0 = Ad, 1 = Genel Ad, 2 = Ad (Genel Ad), 3 = Genel Ad (Ad) -->
+            <default>0</default>
+        </entry>
+        <entry name="showAppSubtitles" type="Bool">
+            <default>false</default>
+        </entry>
         <entry name="maxPinnedApps" type="Int">
             <default>12</default>
         </entry>
         <entry name="showRecentFiles" type="Bool">
             <default>true</default>
         </entry>
+        <entry name="showPlacesBar" type="Bool">
+            <default>true</default>
+        </entry>
         <entry name="maxRecentFiles" type="Int">
             <default>3</default>
         </entry>
+        <entry name="recentOrdering" type="Int">
+            <!-- 0 = Son Kullanılanlar, 1 = Sık Kullanılanlar -->
+            <default>0</default>
+        </entry>
         <entry name="useFullName" type="Bool">
             <default>false</default>
+        </entry>
+        <entry name="showPowerButton" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="showSettingsButton" type="Bool">
+            <default>true</default>
         </entry>
         <entry name="searchPlaceholder" type="String">
             <default>Uygulamalarda veya web'de ara...</default>
         </entry>
         <entry name="webSearchEngine" type="Int">
-            <!-- 0 = Google, 1 = DuckDuckGo, 2 = Brave Search, 3 = Bing, 4 = Yandex -->
+            <!-- 0 = Google, 1 = DuckDuckGo, 2 = Brave Search, 3 = Bing, 4 = Yandex, 5 = Özel URL -->
             <default>0</default>
+        </entry>
+        <entry name="customSearchUrl" type="String">
+            <default></default>
+        </entry>
+        <entry name="updateRepo" type="String">
+            <default>SIRIUS-B1T3/kglassappstarter</default>
         </entry>
     </group>
 </kcfg>

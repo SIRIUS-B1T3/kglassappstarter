@@ -21,6 +21,7 @@ PlasmoidItem {
     property real closedAt: 0
     property string wallpaperPath: ""
     property Item compactItem: null
+    property Item popupAnchorItem: null
     property var ownDialog: null
     property var ownContent: null
     property bool dialogFailed: false
@@ -29,34 +30,57 @@ PlasmoidItem {
     readonly property Kicker.KAStatsFavoritesModel favoritesModel: Kicker.KAStatsFavoritesModel {
         id: favModel
         enabled: true
-        maxFavorites: Plasmoid.configuration.maxPinnedApps
+        maxFavorites: Math.max(12, Plasmoid.configuration.maxPinnedApps)
     }
 
     // Fallback popular/recent apps if user has no favorites pinned yet
     readonly property Kicker.RecentUsageModel recentAppsModel: Kicker.RecentUsageModel {
         id: recAppsModel
         shownItems: Kicker.RecentUsageModel.OnlyApps
-        ordering: Kicker.RecentUsageModel.Popular
+        ordering: Plasmoid.configuration.recentOrdering === 1
+                  ? Kicker.RecentUsageModel.Popular
+                  : Kicker.RecentUsageModel.Recent
         favoritesModel: favModel
     }
 
-    // All installed applications (flat & alphabetically sorted)
+    // All installed applications (strictly flat & alphabetically sorted, no category sub-entries)
     readonly property Kicker.AppsModel allAppsModel: Kicker.AppsModel {
         id: appsModel
         autoPopulate: true
         flat: true
         sorted: true
         showSeparators: false
-        showTopLevelItems: true
+        showTopLevelItems: false
+        appNameFormat: Plasmoid.configuration.appNameFormat
         appletInterface: root
         favoritesModel: favModel
     }
 
-    // Recently used documents ("Son Kullanılanlar")
+    // Recently used / recommended documents ("Önerilenler")
     readonly property Kicker.RecentUsageModel recentDocsModel: Kicker.RecentUsageModel {
         id: recDocsModel
         shownItems: Kicker.RecentUsageModel.OnlyDocs
-        ordering: Kicker.RecentUsageModel.Recent
+        ordering: Plasmoid.configuration.recentOrdering === 1
+                  ? Kicker.RecentUsageModel.Popular
+                  : Kicker.RecentUsageModel.Recent
+    }
+
+    // Menu editor launcher (kmenuedit)
+    readonly property Kicker.ProcessRunner processRunner: Kicker.ProcessRunner {
+        id: procRunner
+    }
+
+    // Hidden clipboard helper (URI / path kopyalamak için)
+    TextEdit {
+        id: clipboardHelper
+        visible: false
+    }
+
+    function copyToClipboard(text) {
+        if (!text) return
+        clipboardHelper.text = String(text)
+        clipboardHelper.selectAll()
+        clipboardHelper.copy()
     }
 
     // Duvar kağıdı yolunu oku (GlassBackground için)
@@ -83,7 +107,7 @@ PlasmoidItem {
 
     Component.onCompleted: refreshWallpaper()
 
-    // Meta / kısayol tuşuyla tetiklenince çerçevesiz pencereyi aç/kapat
+    // Meta / Alt+F1 kısayol tuşuyla tetiklenince çerçevesiz pencereyi aç/kapat
     Connections {
         target: Plasmoid
         function onActivated() {
@@ -114,12 +138,106 @@ PlasmoidItem {
         }
     }
 
+    // kglasscontrol uyumlu akıllı panel hizalama, ortalama ve ekran sınır koruması
+    function updateAnchor() {
+        if (!compactItem || !popupAnchorItem) return
+        try {
+            const pt = compactItem.mapToGlobal(0, 0)
+            const shadowPad = (bgStyle === 0) ? 0 : 12
+            const w = (ownDialog && ownDialog.width > 0)
+                      ? ownDialog.width
+                      : (Math.max(380, Plasmoid.configuration.popupWidth) + shadowPad * 2)
+            const scrX = Screen.virtualX
+            const scrY = Screen.virtualY
+            const scrW = Screen.width
+            const scrH = Screen.height
+            const pad = 10
+            const gap = Math.max(0, Plasmoid.configuration.popupGap || 0)
+            const loc = Plasmoid.location
+            const alignMode = Plasmoid.configuration.popupAlign
+            const corner = Plasmoid.configuration.popupCorner
+
+            const btnCenterX = pt.x + compactItem.width / 2
+            let targetLeftX = btnCenterX - w / 2
+            let targetAnchorY = 0
+
+            if (alignMode === 0) {
+                // Akıllı Otomatik: ekranın sol/orta/sağ bölgesine göre taşmadan hizala
+                if (loc === PlasmaCore.Types.LeftEdge || loc === PlasmaCore.Types.RightEdge) {
+                    targetLeftX = btnCenterX - w / 2
+                } else if (btnCenterX > scrX + scrW * 0.65) {
+                    targetLeftX = pt.x + compactItem.width - w
+                } else if (btnCenterX < scrX + scrW * 0.35) {
+                    targetLeftX = pt.x
+                } else {
+                    targetLeftX = btnCenterX - w / 2
+                }
+            } else if (alignMode === 1) {
+                // Sola Hizala
+                targetLeftX = pt.x
+            } else if (alignMode === 2) {
+                // Panelde / Butonda Ortala
+                targetLeftX = btnCenterX - w / 2
+            } else if (alignMode === 3) {
+                // Sağa Hizala
+                targetLeftX = pt.x + compactItem.width - w
+            } else if (alignMode === 4) {
+                // Sabit ekran konumu (0..2 üst, 3..5 alt; 0/3 sol, 1/4 orta, 2/5 sağ)
+                const col = corner % 3
+                if (col === 0) targetLeftX = scrX + pad
+                else if (col === 1) targetLeftX = scrX + (scrW - w) / 2
+                else targetLeftX = scrX + scrW - w - pad
+            }
+
+            targetLeftX += (Plasmoid.configuration.popupOffsetX || 0)
+            const clampedX = Math.max(scrX + pad, Math.min(scrX + scrW - w - pad, targetLeftX))
+
+            if (alignMode === 4) {
+                const isTop = corner < 3
+                if (isTop) {
+                    targetAnchorY = (scrY + pad + gap) - pt.y
+                } else {
+                    const bottomEdgeY = (loc === PlasmaCore.Types.BottomEdge) ? (pt.y - gap) : (scrY + scrH - pad - gap)
+                    targetAnchorY = bottomEdgeY - pt.y
+                }
+            } else {
+                if (loc === PlasmaCore.Types.BottomEdge) targetAnchorY = -gap
+                else if (loc === PlasmaCore.Types.TopEdge) targetAnchorY = gap
+                else targetAnchorY = 0
+            }
+
+            if (loc === PlasmaCore.Types.LeftEdge && alignMode !== 4) {
+                popupAnchorItem.x = gap
+                popupAnchorItem.y = 0
+            } else if (loc === PlasmaCore.Types.RightEdge && alignMode !== 4) {
+                popupAnchorItem.x = -gap
+                popupAnchorItem.y = 0
+            } else {
+                const desiredCenterX = clampedX + w / 2
+                popupAnchorItem.x = Math.round(desiredCenterX - pt.x - compactItem.width / 2)
+                popupAnchorItem.y = Math.round(targetAnchorY)
+            }
+            popupAnchorItem.width = compactItem.width
+            popupAnchorItem.height = compactItem.height
+        } catch (e) {}
+    }
+
     function applyDialogProps() {
         if (!ownDialog) return
-        try { ownDialog.visualParent = root.compactItem } catch (e) {}
-        try { ownDialog.location = Plasmoid.location } catch (e) {}
+        try { ownDialog.visualParent = popupAnchorItem || compactItem } catch (e) {}
+        let effLoc = Plasmoid.location
+        if (Plasmoid.configuration.popupAlign === 4) {
+            effLoc = (Plasmoid.configuration.popupCorner < 3) ? PlasmaCore.Types.TopEdge : PlasmaCore.Types.BottomEdge
+        }
+        try { ownDialog.location = effLoc } catch (e) {}
         try { ownDialog.margin = 0 } catch (e) {}
         try { ownDialog.backgroundHints = root.bgStyle === 0 ? 1 : 0 } catch (e) {}
+    }
+
+    function positionDialog() {
+        if (!ownDialog || !compactItem) return
+        updateAnchor()
+        applyDialogProps()
     }
 
     function ensureDialog() {
@@ -164,9 +282,11 @@ PlasmoidItem {
             if (useFramelessDialog) {
                 ensureDialog()
                 if (ownDialog) {
+                    updateAnchor()
                     applyDialogProps()
                     try { ownDialog.hideOnWindowDeactivate = false } catch (e) {}
                     ownDialog.visible = true
+                    Qt.callLater(positionDialog)
                     try { ownDialog.requestActivate() } catch (e) {}
                     armDeactivate.restart()
                     return
@@ -193,11 +313,24 @@ PlasmoidItem {
         refreshWallpaper()
     }
 
-    onCompactItemChanged: applyDialogProps()
+    onCompactItemChanged: positionDialog()
+    onPopupAnchorItemChanged: positionDialog()
+
+    Connections {
+        target: Plasmoid
+        function onLocationChanged() { root.positionDialog() }
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onPopupAlignChanged() { root.positionDialog() }
+        function onPopupCornerChanged() { root.positionDialog() }
+        function onPopupGapChanged() { root.positionDialog() }
+        function onPopupOffsetXChanged() { root.positionDialog() }
+    }
 
     compactRepresentation: CompactRepresentation {
         plasmoidRoot: root
-        Component.onCompleted: root.compactItem = this
     }
 
     fullRepresentation: FullRepresentation {

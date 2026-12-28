@@ -15,6 +15,21 @@ ColumnLayout {
     readonly property string trimmedQuery: fullRoot.searchQuery.trim()
     property bool webRowSelected: false
     property string errorBannerText: ""
+    property string toastText: ""
+
+    Timer {
+        id: toastTimer
+        interval: 1600
+        repeat: false
+        onTriggered: searchViewRoot.toastText = ""
+    }
+
+    function copyResultText(text) {
+        if (!text) return
+        plasmoidRoot.copyToClipboard(text)
+        toastText = i18n("Panoya kopyalandı: %1", text)
+        toastTimer.restart()
+    }
 
     readonly property var searchEngines: [
         { name: "Google", url: "https://www.google.com/search?q=" },
@@ -26,6 +41,12 @@ ColumnLayout {
 
     readonly property var currentEngine: {
         const idx = Plasmoid.configuration.webSearchEngine
+        if (idx === 5) {
+            const tpl = (Plasmoid.configuration.customSearchUrl || "").trim()
+            if (tpl.length > 0 && (tpl.startsWith("https://") || tpl.startsWith("http://"))) {
+                return { name: i18n("Özel Arama"), url: tpl }
+            }
+        }
         if (idx >= 0 && idx < searchEngines.length) {
             return searchEngines[idx]
         }
@@ -56,7 +77,12 @@ ColumnLayout {
     }
 
     function buildSearchUrl(query) {
-        return currentEngine.url + encodeURIComponent(query)
+        const encoded = encodeURIComponent(query)
+        const base = currentEngine.url
+        if (base.indexOf("%s") !== -1) {
+            return base.replace(/%s/g, encoded)
+        }
+        return base + encoded
     }
 
     function openWebSearch() {
@@ -274,6 +300,29 @@ ColumnLayout {
         id: combinedModel
     }
 
+    // Kopyalandı buzlu cam toast bildirimi
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: toastLabel.implicitHeight + 12
+        radius: 10
+        antialiasing: true
+        visible: searchViewRoot.toastText.length > 0
+        color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, fullRoot.isDarkGlass ? 0.28 : 0.16)
+        border.width: 1
+        border.color: Qt.rgba(fullRoot.accentColor.r, fullRoot.accentColor.g, fullRoot.accentColor.b, 0.42)
+
+        QQC2.Label {
+            id: toastLabel
+            anchors.fill: parent
+            anchors.margins: 6
+            text: searchViewRoot.toastText
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: fullRoot.primaryText
+            elide: Text.ElideRight
+        }
+    }
+
     // Hata / uyarı geri bildirim bandı (ör. varsayılan tarayıcı tanımlı değilse)
     Rectangle {
         Layout.fillWidth: true
@@ -309,8 +358,8 @@ ColumnLayout {
 
         model: combinedModel
 
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {
-            policy: QQC2.ScrollBar.AsNeeded
+        QQC2.ScrollBar.vertical: GlassScrollBar {
+            fullRoot: searchViewRoot.fullRoot
         }
 
         section.property: "group"
@@ -344,6 +393,10 @@ ColumnLayout {
             required property int sourceRow
             required property string title
             required property string subtitle
+
+            Accessible.role: Accessible.ListItem
+            Accessible.name: title
+            Accessible.description: subtitle
 
             readonly property bool isSelected: !searchViewRoot.webRowSelected && resultsList.currentIndex === index
             readonly property var iconSource: {
@@ -395,11 +448,42 @@ ColumnLayout {
                         elide: Text.ElideRight
                     }
                 }
+
+                // Tek tıkla panoya kopyala düğmesi (hesap makinesi, birim çevirme vb. sonuçlar için)
+                Rectangle {
+                    id: copyBtn
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    radius: 8
+                    antialiasing: true
+                    visible: resultRow.sourceType === "milou" && (rowMouse.containsMouse || copyMouse.containsMouse || resultRow.isSelected)
+                    color: copyMouse.containsMouse ? fullRoot.pillHoverBg : "transparent"
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        source: "edit-copy"
+                        implicitWidth: 14
+                        implicitHeight: 14
+                        color: fullRoot.secondaryText
+                    }
+
+                    MouseArea {
+                        id: copyMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: searchViewRoot.copyResultText(resultRow.title)
+                    }
+
+                    QQC2.ToolTip.visible: copyMouse.containsMouse
+                    QQC2.ToolTip.text: i18n("Panoya kopyala")
+                }
             }
 
             MouseArea {
                 id: rowMouse
                 anchors.fill: parent
+                anchors.rightMargin: copyBtn.visible ? 34 : 0
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onEntered: {
@@ -459,6 +543,9 @@ ColumnLayout {
         radius: 12
         antialiasing: true
         visible: searchViewRoot.trimmedQuery.length > 0
+
+        Accessible.role: Accessible.Button
+        Accessible.name: i18n("Web'de ara: \"%1\"", searchViewRoot.trimmedQuery)
 
         readonly property bool isHighlighted: searchViewRoot.webRowSelected || combinedModel.count === 0
 

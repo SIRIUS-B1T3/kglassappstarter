@@ -14,14 +14,70 @@ ColumnLayout {
 
     spacing: 6
 
-    QQC2.Label {
+    function openDocMenu(anchorItem, rowIndex, modelData) {
+        const items = [
+            {
+                text: i18n("Aç"),
+                icon: "document-open",
+                callback: function () {
+                    plasmoidRoot.recentDocsModel.trigger(rowIndex, "", null)
+                    plasmoidRoot.closeLauncher()
+                }
+            }
+        ]
+
+        const docUrl = modelData.url ? String(modelData.url) : ""
+        if (docUrl.length > 0) {
+            items.push({
+                text: i18n("Konumu Kopyala"),
+                icon: "edit-copy",
+                callback: function () {
+                    plasmoidRoot.copyToClipboard(docUrl)
+                }
+            })
+        }
+
+        // Yerel KDE RecentUsageModel eylemleri (Klasörde Göster, Geçmişten Kaldır, Tüm Geçmişi Temizle)
+        const nativeActions = modelData.actionList
+        if (nativeActions && nativeActions.length > 0) {
+            items.push({ separator: true })
+            for (let i = 0; i < nativeActions.length; i++) {
+                const act = nativeActions[i]
+                if (!act) continue
+                if (act.type === "separator") {
+                    items.push({ separator: true })
+                    continue
+                }
+                const aId = act.actionId || ""
+                const aArg = act.actionArgument
+                items.push({
+                    text: act.text || "",
+                    icon: act.icon || "",
+                    callback: function () {
+                        plasmoidRoot.recentDocsModel.trigger(rowIndex, aId, aArg)
+                        if (aId.indexOf("forget") === -1) {
+                            plasmoidRoot.closeLauncher()
+                        }
+                    }
+                })
+            }
+        }
+
+        fullRoot.showGlassMenu(anchorItem, items, true)
+    }
+
+    RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: 2
         Layout.bottomMargin: 2
-        text: i18n("Son Kullanılanlar")
-        font.pixelSize: 15
-        font.weight: Font.DemiBold
-        color: fullRoot.primaryText
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            text: i18n("Önerilenler")
+            font.pixelSize: 15
+            font.weight: Font.DemiBold
+            color: fullRoot.primaryText
+        }
     }
 
     // Subtle empty state when no recent documents exist yet
@@ -44,18 +100,22 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: 34
             radius: 10
+            antialiasing: true
             visible: index < recentRoot.maxDocs
-            color: docMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
+            color: docMouse.containsMouse || moreMouse.containsMouse ? fullRoot.itemHoverBg : "transparent"
 
             required property int index
             required property var model
+
+            Accessible.role: Accessible.ListItem
+            Accessible.name: docRow.model.display || ""
 
             Behavior on color { ColorAnimation { duration: 100 } }
 
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 6
-                anchors.rightMargin: 8
+                anchors.rightMargin: 6
                 spacing: 10
 
                 Kirigami.Icon {
@@ -72,16 +132,49 @@ ColumnLayout {
                     color: fullRoot.primaryText
                     elide: Text.ElideRight
                 }
+
+                // Hover bağlam menüsü düğmesi
+                Rectangle {
+                    id: moreBtn
+                    implicitWidth: 24
+                    implicitHeight: 24
+                    radius: 8
+                    antialiasing: true
+                    visible: docMouse.containsMouse || moreMouse.containsMouse
+                    color: moreMouse.containsMouse ? fullRoot.pillHoverBg : "transparent"
+
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        source: "overflow-menu"
+                        implicitWidth: 14
+                        implicitHeight: 14
+                        color: fullRoot.secondaryText
+                    }
+
+                    MouseArea {
+                        id: moreMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: recentRoot.openDocMenu(moreBtn, docRow.index, docRow.model)
+                    }
+                }
             }
 
             MouseArea {
                 id: docMouse
                 anchors.fill: parent
+                anchors.rightMargin: moreBtn.visible ? 30 : 0
                 hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    plasmoidRoot.recentDocsModel.trigger(docRow.index, "", null)
-                    plasmoidRoot.closeLauncher()
+                onClicked: (mouse) => {
+                    if (mouse.button === Qt.LeftButton) {
+                        plasmoidRoot.recentDocsModel.trigger(docRow.index, "", null)
+                        plasmoidRoot.closeLauncher()
+                    } else if (mouse.button === Qt.RightButton) {
+                        recentRoot.openDocMenu(docRow, docRow.index, docRow.model)
+                    }
                 }
             }
         }
