@@ -10,12 +10,9 @@ PlasmoidItem {
 
     // stil 0 = Plasma tema çerçevesi (KWin blur), 1 = çerçevesiz buzlu kart, 2 = duvar kağıdı camı
     readonly property int bgStyle: Plasmoid.configuration.backgroundStyle
-    readonly property bool useFramelessDialog: bgStyle !== 0 && !dialogFailed
+    readonly property bool useFramelessDialog: !dialogFailed
 
     Plasmoid.backgroundHints: bgStyle === 0 ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
-
-    switchWidth: Kirigami.Units.gridUnit * 20
-    switchHeight: Kirigami.Units.gridUnit * 24
 
     property bool popupOpen: false
     property real closedAt: 0
@@ -188,10 +185,13 @@ PlasmoidItem {
         }
     }
 
-    // Çerçevesiz modda Plasma'nın yerleşik CompactApplet popup'ının kutulu/çift açılmasını engelleyen boş temsil
+    // Çerçevesiz veya tema modunda tüm açılışlar tek ownDialog üzerinden yapılır;
+    // Plasma'nın yerleşik CompactApplet kutulu popup'ı ASLA FullRepresentation oluşturmaz -> çift açılma imkansız.
     Component {
         id: emptyFullComp
         Item {
+            implicitWidth: 0
+            implicitHeight: 0
             width: 0
             height: 0
             visible: false
@@ -364,16 +364,12 @@ PlasmoidItem {
     }
 
     onExpandedChanged: {
-        if (useFramelessDialog) {
-            // Plasma Meta tuşuyla standart CompactApplet popup'ını açmaya çalışırsa bir sonraki döngüde kapatıp tek ownDialog'u aç/kapa
-            if (expanded) {
-                Qt.callLater(function () {
-                    if (root.expanded) root.expanded = false
-                })
-                toggleLauncher()
-            }
-        } else if (popupOpen !== expanded) {
-            popupOpen = expanded
+        if (expanded) {
+            expanded = false
+            Qt.callLater(function () {
+                if (root.expanded) root.expanded = false
+            })
+            toggleLauncher()
         }
     }
 
@@ -404,5 +400,5 @@ PlasmoidItem {
         plasmoidRoot: root
     }
 
-    fullRepresentation: useFramelessDialog ? emptyFullComp : fullComp
+    fullRepresentation: emptyFullComp
 }
