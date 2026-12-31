@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# KGlass Uygulama Başlatıcı — eski sürümü temizleyip kurar/günceller ve Plasma'yı yeniler (sudo gerekmez).
 set -euo pipefail
 
 REPO_URL="https://github.com/SIRIUS-B1T3/kglassappstarter"
@@ -44,15 +45,22 @@ if [[ -z "$PKG_DIR" ]]; then
     fi
 fi
 
-if kpackagetool6 --type Plasma/Applet --list 2>/dev/null | grep -qx "$PLUGIN_ID"; then
-    echo "Mevcut kurulum güncelleniyor: $PLUGIN_ID"
-    kpackagetool6 --type Plasma/Applet --upgrade "$PKG_DIR"
+# kglasscontrol yöntemi: önce yükseltmeyi dene, hata olursa eski paketi temizleyip sıfırdan kur
+kpackagetool6 -t Plasma/Applet -u "$PKG_DIR" >/dev/null 2>&1 || {
+    kpackagetool6 -t Plasma/Applet -r "$PLUGIN_ID" >/dev/null 2>&1 || true
+    rm -rf "$HOME/.local/share/plasma/plasmoids/$PLUGIN_ID"
+    kpackagetool6 -t Plasma/Applet -i "$PKG_DIR"
+}
+
+VER=$(grep -o '"Version"[[:space:]]*:[[:space:]]*"[^"]*"' "$PKG_DIR/metadata.json" 2>/dev/null | head -1 | cut -d'"' -f4 || true)
+echo "Kuruldu (v${VER:-son sürüm}). Plasma yenileniyor..."
+
+if systemctl --user is-active --quiet plasma-plasmashell 2>/dev/null; then
+    systemctl --user restart plasma-plasmashell
 else
-    echo "Yeni kurulum yapılıyor: $PLUGIN_ID"
-    kpackagetool6 --type Plasma/Applet --install "$PKG_DIR"
+    kquitapp6 plasmashell >/dev/null 2>&1 || true
+    sleep 1
+    nohup plasmashell --no-respawn >/dev/null 2>&1 </dev/null &
 fi
 
-echo ""
-echo "Kurulum tamamlandı!"
-echo "Widget'ı panele eklemek için: Panel > Sağ Tık > Widget Ekle > KGlass Uygulama Başlatıcı"
-echo "Önizlemek için: plasmoidviewer -a $PLUGIN_ID"
+echo "Widget panelde/masaüstünde değilse ekleyin: Panel > Sağ Tık > Widget Ekle → 'KGlass Uygulama Başlatıcı'"
