@@ -185,19 +185,6 @@ PlasmoidItem {
         }
     }
 
-    // Çerçevesiz veya tema modunda tüm açılışlar tek ownDialog üzerinden yapılır;
-    // Plasma'nın yerleşik CompactApplet kutulu popup'ı ASLA FullRepresentation oluşturmaz -> çift açılma imkansız.
-    Component {
-        id: emptyFullComp
-        Item {
-            implicitWidth: 0
-            implicitHeight: 0
-            width: 0
-            height: 0
-            visible: false
-        }
-    }
-
     // kglasscontrol uyumlu akıllı panel hizalama, ortalama ve ekran sınır koruması
     function updateAnchor() {
         if (!compactItem || !popupAnchorItem) return
@@ -364,12 +351,13 @@ PlasmoidItem {
     }
 
     onExpandedChanged: {
+        // Kısayol (Meta / özel kısayol) Plasma.Applet.activated() ile zaten toggleLauncher()'ı tetikler;
+        // burada yalnızca Plasma'nın yerleşik expanded durumunu kapatıyoruz (çift tetikleme / kutu açılmasını sıfırlar).
         if (expanded) {
             expanded = false
             Qt.callLater(function () {
                 if (root.expanded) root.expanded = false
             })
-            toggleLauncher()
         }
     }
 
@@ -400,5 +388,7 @@ PlasmoidItem {
         plasmoidRoot: root
     }
 
-    fullRepresentation: emptyFullComp
+    // CompactApplet.qml satır 217: visible: root.plasmoidItem.expanded && root.fullRepresentation
+    // null bırakıldığında Plasma'nın yerleşik siyah kutulu AppletPopup'ı matematiksel olarak ASLA görünür olamaz.
+    fullRepresentation: null
 }
