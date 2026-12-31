@@ -188,6 +188,16 @@ PlasmoidItem {
         }
     }
 
+    // Çerçevesiz modda Plasma'nın yerleşik CompactApplet popup'ının kutulu/çift açılmasını engelleyen boş temsil
+    Component {
+        id: emptyFullComp
+        Item {
+            width: 0
+            height: 0
+            visible: false
+        }
+    }
+
     // kglasscontrol uyumlu akıllı panel hizalama, ortalama ve ekran sınır koruması
     function updateAnchor() {
         if (!compactItem || !popupAnchorItem) return
@@ -275,8 +285,11 @@ PlasmoidItem {
             effLoc = (Plasmoid.configuration.popupCorner < 3) ? PlasmaCore.Types.TopEdge : PlasmaCore.Types.BottomEdge
         }
         try { ownDialog.location = effLoc } catch (e) {}
-        try { ownDialog.margin = 0 } catch (e) {}
-        try { ownDialog.backgroundHints = root.bgStyle === 0 ? 1 : 0 } catch (e) {}
+        try {
+            ownDialog.backgroundHints = root.bgStyle === 0
+                ? PlasmaCore.Dialog.StandardBackground
+                : PlasmaCore.Dialog.NoBackground
+        } catch (e) {}
     }
 
     function positionDialog() {
@@ -288,9 +301,12 @@ PlasmoidItem {
     function ensureDialog() {
         if (ownDialog || dialogFailed) return
         try {
+            const initBg = root.bgStyle === 0
+                ? "PlasmaCore.Dialog.StandardBackground"
+                : "PlasmaCore.Dialog.NoBackground"
             const d = Qt.createQmlObject(
                 "import QtQuick\nimport org.kde.plasma.core as PlasmaCore\n" +
-                "PlasmaCore.Dialog { type: PlasmaCore.Dialog.AppletPopup; flags: Qt.WindowStaysOnTopHint; hideOnWindowDeactivate: false }",
+                "PlasmaCore.Dialog { type: PlasmaCore.Dialog.AppletPopup; backgroundHints: " + initBg + "; flags: Qt.WindowStaysOnTopHint; hideOnWindowDeactivate: false }",
                 root, "kglassLauncherDialog")
             const content = fullComp.createObject(root, {})
             ownContent = content
@@ -349,12 +365,12 @@ PlasmoidItem {
 
     onExpandedChanged: {
         if (useFramelessDialog) {
-            // Plasma Meta tuşuna basınca standart popup'ı (expanded) açmaya çalışırsa anında iptal et -> çift açılmayı kesin önler
+            // Plasma Meta tuşuyla standart CompactApplet popup'ını açmaya çalışırsa bir sonraki döngüde kapatıp tek ownDialog'u aç/kapa
             if (expanded) {
-                expanded = false
-                if (!popupOpen) {
-                    toggleLauncher()
-                }
+                Qt.callLater(function () {
+                    if (root.expanded) root.expanded = false
+                })
+                toggleLauncher()
             }
         } else if (popupOpen !== expanded) {
             popupOpen = expanded
@@ -382,11 +398,11 @@ PlasmoidItem {
         function onPopupOffsetXChanged() { root.positionDialog() }
     }
 
+    preferredRepresentation: compactRepresentation
+
     compactRepresentation: CompactRepresentation {
         plasmoidRoot: root
     }
 
-    fullRepresentation: FullRepresentation {
-        plasmoidRoot: root
-    }
+    fullRepresentation: useFramelessDialog ? emptyFullComp : fullComp
 }
