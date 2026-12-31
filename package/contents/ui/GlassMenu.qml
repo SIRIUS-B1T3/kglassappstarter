@@ -243,6 +243,7 @@ Item {
                                         implicitHeight: 16
                                         source: rowContainer.modelData.icon || ""
                                         visible: (rowContainer.modelData.icon || "").length > 0
+                                        isMask: !!rowContainer.modelData.monochrome
                                         color: fullRoot.primaryText
                                     }
 

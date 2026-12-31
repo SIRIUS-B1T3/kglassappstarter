@@ -19,6 +19,7 @@ PlasmoidItem {
 
     property bool popupOpen: false
     property real closedAt: 0
+    property real _lastToggleAt: 0
     property string wallpaperPath: ""
     property Item compactItem: null
     property Item popupAnchorItem: null
@@ -151,10 +152,16 @@ PlasmoidItem {
     }
 
     function toggleLauncher() {
-        if (Date.now() - root.closedAt < 180) {
+        const now = Date.now()
+        if (now - root._lastToggleAt < 240) {
             return
         }
+        if (!root.popupOpen && now - root.closedAt < 220) {
+            return
+        }
+        root._lastToggleAt = now
         if (root.useFramelessDialog) {
+            if (root.expanded) root.expanded = false
             root.popupOpen = !root.popupOpen
         } else {
             root.expanded = !root.expanded
@@ -341,7 +348,15 @@ PlasmoidItem {
     }
 
     onExpandedChanged: {
-        if (!useFramelessDialog && popupOpen !== expanded) {
+        if (useFramelessDialog) {
+            // Plasma Meta tuşuna basınca standart popup'ı (expanded) açmaya çalışırsa anında iptal et -> çift açılmayı kesin önler
+            if (expanded) {
+                expanded = false
+                if (!popupOpen) {
+                    toggleLauncher()
+                }
+            }
+        } else if (popupOpen !== expanded) {
             popupOpen = expanded
         }
     }

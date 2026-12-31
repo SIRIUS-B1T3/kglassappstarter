@@ -209,9 +209,6 @@ Item {
         if (sharedGlassMenu.isOpen) {
             sharedGlassMenu.close()
             event.accepted = true
-        } else if (footerBar.hasPendingAction) {
-            footerBar.clearPendingAction()
-            event.accepted = true
         } else if (folderOverlay.isOpen) {
             folderOverlay.closeFolder()
             event.accepted = true

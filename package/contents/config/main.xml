@@ -126,9 +126,6 @@
         <entry name="showPowerButton" type="Bool">
             <default>true</default>
         </entry>
-        <entry name="confirmPowerActions" type="Bool">
-            <default>true</default>
-        </entry>
         <entry name="showSettingsButton" type="Bool">
             <default>true</default>
         </entry>

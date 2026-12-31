@@ -31,7 +31,6 @@ KCM.SimpleKCM {
     property alias cfg_recentOrdering: recentOrderingCombo.currentIndex
     property alias cfg_useFullName: useFullNameCheck.checked
     property alias cfg_showPowerButton: showPowerCheck.checked
-    property alias cfg_confirmPowerActions: confirmPowerCheck.checked
     property alias cfg_showSettingsButton: showSettingsCheck.checked
 
     property string backupMessage: ""
@@ -95,8 +94,7 @@ KCM.SimpleKCM {
         placesShowDesktop: "boolean",
         placesShowTerminal: "boolean",
         placesShowFileManager: "boolean",
-        showNewAppBadges: "boolean",
-        confirmPowerActions: "boolean"
+        showNewAppBadges: "boolean"
     })
 
     function buildBackupJson() {
@@ -361,12 +359,6 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: showPowerCheck
             text: i18n("Güç ve oturum düğmesini göster")
-        }
-
-        QQC2.CheckBox {
-            id: confirmPowerCheck
-            enabled: showPowerCheck.checked
-            text: i18n("Kapat / Yeniden Başlat / Oturumu Kapat için onay iste")
         }
 
         QQC2.CheckBox {

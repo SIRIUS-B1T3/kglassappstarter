@@ -40,43 +40,14 @@ Rectangle {
         id: sessionManager
     }
 
-    // İsteğe bağlı yıkıcı güç eylemi onay durumu
-    property string pendingActionLabel: ""
-    property var pendingActionCallback: null
-    readonly property bool hasPendingAction: pendingActionLabel.length > 0
-
-    function clearPendingAction() {
-        pendingActionLabel = ""
-        pendingActionCallback = null
-    }
-
-    function requestDestructiveAction(label, fn) {
-        if (Plasmoid.configuration.confirmPowerActions) {
-            pendingActionLabel = label
-            pendingActionCallback = fn
-        } else {
-            plasmoidRoot.closeLauncher()
-            fn()
-        }
-    }
-
-    Connections {
-        target: plasmoidRoot
-        function onPopupOpenChanged() {
-            if (!plasmoidRoot.popupOpen) footerRoot.clearPendingAction()
-        }
-        function onExpandedChanged() {
-            if (!plasmoidRoot.expanded) footerRoot.clearPendingAction()
-        }
-    }
-
     function openPowerMenu() {
         const items = []
 
         if (sessionManager.canLock) {
             items.push({
                 text: i18n("Ekranı Kilitle"),
-                icon: "system-lock-screen",
+                icon: "system-lock-screen-symbolic",
+                monochrome: true,
                 callback: function () {
                     plasmoidRoot.closeLauncher()
                     sessionManager.lock()
@@ -86,7 +57,8 @@ Rectangle {
         if (sessionManager.canSwitchUser) {
             items.push({
                 text: i18n("Kullanıcı Değiştir"),
-                icon: "system-switch-user",
+                icon: "system-switch-user-symbolic",
+                monochrome: true,
                 callback: function () {
                     plasmoidRoot.closeLauncher()
                     sessionManager.switchUser()
@@ -96,7 +68,8 @@ Rectangle {
         if (sessionManager.canSuspend) {
             items.push({
                 text: i18n("Uyku"),
-                icon: "system-suspend",
+                icon: "system-suspend-symbolic",
+                monochrome: true,
                 callback: function () {
                     plasmoidRoot.closeLauncher()
                     sessionManager.suspend()
@@ -106,7 +79,8 @@ Rectangle {
         if (sessionManager.canHibernate) {
             items.push({
                 text: i18n("Hazırda Beklet"),
-                icon: "system-suspend-hibernate",
+                icon: "system-suspend-hibernate-symbolic",
+                monochrome: true,
                 callback: function () {
                     plasmoidRoot.closeLauncher()
                     sessionManager.hibernate()
@@ -116,11 +90,11 @@ Rectangle {
         if (sessionManager.canLogout) {
             items.push({
                 text: i18n("Oturumu Kapat"),
-                icon: "system-log-out",
+                icon: "system-log-out-symbolic",
+                monochrome: true,
                 callback: function () {
-                    footerRoot.requestDestructiveAction(i18n("Oturum kapatılsın mı?"), function () {
-                        sessionManager.requestLogout()
-                    })
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestLogout()
                 }
             })
         }
@@ -132,22 +106,22 @@ Rectangle {
         if (sessionManager.canReboot) {
             items.push({
                 text: i18n("Yeniden Başlat"),
-                icon: "system-reboot",
+                icon: "system-reboot-symbolic",
+                monochrome: true,
                 callback: function () {
-                    footerRoot.requestDestructiveAction(i18n("Sistem yeniden başlatılsın mı?"), function () {
-                        sessionManager.requestReboot()
-                    })
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestReboot()
                 }
             })
         }
         if (sessionManager.canShutdown) {
             items.push({
                 text: i18n("Kapat"),
-                icon: "system-shutdown",
+                icon: "system-shutdown-symbolic",
+                monochrome: true,
                 callback: function () {
-                    footerRoot.requestDestructiveAction(i18n("Bilgisayar kapatılsın mı?"), function () {
-                        sessionManager.requestShutdown()
-                    })
+                    plasmoidRoot.closeLauncher()
+                    sessionManager.requestShutdown()
                 }
             })
         }
@@ -157,103 +131,11 @@ Rectangle {
         }
     }
 
-    // Yıkıcı güç eylemi onay şeridi (Kapat / Yeniden Başlat / Oturumu Kapat)
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 18
-        anchors.rightMargin: 18
-        spacing: 8
-        opacity: footerRoot.pendingActionLabel.length > 0 ? 1.0 : 0.0
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
-
-        Kirigami.Icon {
-            source: "dialog-warning"
-            implicitWidth: 18
-            implicitHeight: 18
-        }
-
-        QQC2.Label {
-            Layout.fillWidth: true
-            text: footerRoot.pendingActionLabel
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
-            color: fullRoot.primaryText
-            elide: Text.ElideRight
-        }
-
-        Rectangle {
-            implicitWidth: confirmLbl.implicitWidth + 20
-            implicitHeight: 30
-            radius: 10
-            antialiasing: true
-            color: confirmMouse.containsMouse ? Qt.rgba(0.90, 0.24, 0.24, 0.92) : Qt.rgba(0.90, 0.24, 0.24, 0.78)
-            scale: confirmMouse.pressed ? 0.94 : 1.0
-            Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
-            Behavior on scale { NumberAnimation { duration: fullRoot.animMicro } }
-
-            QQC2.Label {
-                id: confirmLbl
-                anchors.centerIn: parent
-                text: i18n("Onayla")
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                color: "#FFFFFF"
-            }
-
-            MouseArea {
-                id: confirmMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    const cb = footerRoot.pendingActionCallback
-                    footerRoot.clearPendingAction()
-                    plasmoidRoot.closeLauncher()
-                    if (typeof cb === "function") cb()
-                }
-            }
-        }
-
-        Rectangle {
-            implicitWidth: cancelLbl.implicitWidth + 18
-            implicitHeight: 30
-            radius: 10
-            antialiasing: true
-            color: cancelMouse.containsMouse ? fullRoot.pillHoverBg : fullRoot.pillBg
-            border.width: 1
-            border.color: fullRoot.pillBorder
-            scale: cancelMouse.pressed ? 0.94 : 1.0
-            Behavior on color { ColorAnimation { duration: fullRoot.animMicro } }
-            Behavior on scale { NumberAnimation { duration: fullRoot.animMicro } }
-
-            QQC2.Label {
-                id: cancelLbl
-                anchors.centerIn: parent
-                text: i18n("İptal")
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                color: fullRoot.primaryText
-            }
-
-            MouseArea {
-                id: cancelMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: footerRoot.clearPendingAction()
-            }
-        }
-    }
-
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 22
         anchors.rightMargin: 18
         spacing: 10
-        opacity: footerRoot.pendingActionLabel.length === 0 ? 1.0 : 0.0
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
         // User avatar + username pill (opens KDE User settings on click)
         Rectangle {
@@ -335,6 +217,7 @@ Rectangle {
                             source: "user-identity"
                             implicitWidth: 18
                             implicitHeight: 18
+                            isMask: true
                             color: fullRoot.secondaryText
                         }
                     }
@@ -369,7 +252,7 @@ Rectangle {
             Layout.fillWidth: true
         }
 
-        // Power button (opens frosted GlassMenu with verified SessionManagement actions)
+        // Power button (isMask: true -> karanlık ve aydınlık temada her zaman tam kontrast)
         Rectangle {
             id: powerBtn
             implicitWidth: 34
@@ -391,6 +274,7 @@ Rectangle {
                 source: "system-shutdown-symbolic"
                 implicitWidth: 18
                 implicitHeight: 18
+                isMask: true
                 color: fullRoot.primaryText
             }
 
@@ -406,7 +290,7 @@ Rectangle {
             QQC2.ToolTip.text: i18n("Güç ve Oturum Seçenekleri")
         }
 
-        // System Settings gear button
+        // System Settings gear button (isMask: true -> karanlık ve aydınlık temada tam kontrast)
         Rectangle {
             id: settingsBtn
             implicitWidth: 34
@@ -428,6 +312,7 @@ Rectangle {
                 source: "settings-configure"
                 implicitWidth: 18
                 implicitHeight: 18
+                isMask: true
                 color: fullRoot.primaryText
             }
 
