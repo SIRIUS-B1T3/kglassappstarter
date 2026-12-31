@@ -14,6 +14,11 @@ PlasmoidItem {
 
     Plasmoid.backgroundHints: bgStyle === 0 ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
 
+    // KÖK NEDEN DÜZELTMESİ: Klavye kısayolu Applet::activated() sinyalinde Plasma, varsayılan olarak
+    // `expanded`'ı da değiştirir (AppletQuickItem.activationTogglesExpanded = true) ve Plasma'nın kendi
+    // köşeli popup'ı açılır. Fare tıklaması bu yolu kullanmadığı için sorun yalnızca kısayolda oluşuyordu.
+    activationTogglesExpanded: false
+
     property bool popupOpen: false
     property real closedAt: 0
     property real _lastToggleAt: 0
@@ -388,7 +393,5 @@ PlasmoidItem {
         plasmoidRoot: root
     }
 
-    // CompactApplet.qml satır 217: visible: root.plasmoidItem.expanded && root.fullRepresentation
-    // null bırakıldığında Plasma'nın yerleşik siyah kutulu AppletPopup'ı matematiksel olarak ASLA görünür olamaz.
-    fullRepresentation: null
+    fullRepresentation: emptyFullComp
 }
