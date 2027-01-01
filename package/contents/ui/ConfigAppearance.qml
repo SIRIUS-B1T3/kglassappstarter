@@ -48,8 +48,8 @@ KCM.SimpleKCM {
             id: bgStyleCombo
             Kirigami.FormData.label: i18n("Arka Plan Stili:")
             model: [
-                i18n("Canlı KWin Bulanıklığı (Önerilen)"),
-                i18n("Çerçevesiz Buzlu Kart"),
+                i18n("Plasma Teması (Standart Çerçeve)"),
+                i18n("Çerçevesiz Canlı Buzlu Cam (Önerilen)"),
                 i18n("Duvar Kağıdı Camı (Statik)")
             ]
         }
@@ -121,7 +121,7 @@ KCM.SimpleKCM {
 
             QQC2.Slider {
                 id: opacitySlider
-                from: 0.45
+                from: 0.25
                 to: 0.96
                 stepSize: 0.02
                 Layout.preferredWidth: 160

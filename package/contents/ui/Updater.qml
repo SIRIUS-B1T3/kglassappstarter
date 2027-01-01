@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.4"
+    property string currentVersion: "1.1.5"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
@@ -275,6 +275,9 @@ Item {
             "if [ -z \"$META\" ]; then echo 'NO_META' >&2; exit 2; fi",
             "PKG=$(dirname \"$META\")",
             "kpackagetool6 -t Plasma/Applet -u \"$PKG\" >/dev/null 2>&1 || { kpackagetool6 -t Plasma/Applet -r " + pluginId + " >/dev/null 2>&1 || true; rm -rf \"$CUR\"; kpackagetool6 -t Plasma/Applet -i \"$PKG\"; }",
+            "BLUR_SRC=\"$(dirname \"$PKG\")/blur\"; if [ -f \"$BLUR_SRC/CMakeLists.txt\" ] && command -v cmake >/dev/null 2>&1; then "
+                + "if cmake -S \"$BLUR_SRC\" -B \"$TMP/blur-build\" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 && cmake --build \"$TMP/blur-build\" >/dev/null 2>&1; then "
+                + "mkdir -p \"$CUR/contents/ui/blur\" && cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; fi; fi",
             "echo 'UPDATE_OK'"
         ].join("\n")
 

@@ -28,6 +28,7 @@ PlasmoidItem {
     property var ownDialog: null
     property var ownContent: null
     property bool dialogFailed: false
+    property var blurHelper: null
 
     // Sabitlenmiş uygulamalar (KActivitiesStats)
     readonly property Kicker.KAStatsFavoritesModel favoritesModel: Kicker.KAStatsFavoritesModel {
@@ -88,7 +89,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.4"
+                        : "1.1.5"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -143,7 +144,43 @@ PlasmoidItem {
         }
     }
 
-    Component.onCompleted: refreshWallpaper()
+    function initBlurHelper() {
+        if (blurHelper) return
+        try {
+            blurHelper = Qt.createQmlObject(
+                'import "blur" as KGlassBlur\nKGlassBlur.BlurHelper {}',
+                root, "kglassBlurHelper")
+        } catch (e) {
+            blurHelper = null
+        }
+    }
+
+    function updateLiveBlur() {
+        if (!blurHelper || !ownDialog) return
+        try {
+            if (root.bgStyle === 1 && ownDialog.visible) {
+                const pad = 12
+                const cw = Math.max(0, Math.round(ownDialog.width) - pad * 2)
+                const ch = Math.max(0, Math.round(ownDialog.height) - pad * 2)
+                const rad = Math.max(0, Plasmoid.configuration.cornerRadius || 22)
+                blurHelper.setBlur(ownDialog, cw > 0 && ch > 0, pad, pad, cw, ch, rad)
+            } else if (root.bgStyle !== 0) {
+                blurHelper.setBlur(ownDialog, false, 0, 0, 0, 0, 0)
+            }
+        } catch (e) {}
+    }
+
+    Timer {
+        id: blurSettleTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.updateLiveBlur()
+    }
+
+    Component.onCompleted: {
+        initBlurHelper()
+        refreshWallpaper()
+    }
 
     // Meta / Alt+F1 kısayol tuşuyla aç/kapat
     Connections {
@@ -180,6 +217,7 @@ PlasmoidItem {
         if (ownDialog) {
             ownDialog.width = totalW
             ownDialog.height = totalH
+            updateLiveBlur()
         }
     }
 
@@ -325,13 +363,19 @@ PlasmoidItem {
             ownContent = content
             d.mainItem = content
             d.visibleChanged.connect(function () {
-                if (!d.visible) {
+                if (d.visible) {
+                    root.updateLiveBlur()
+                    Qt.callLater(root.updateLiveBlur)
+                    blurSettleTimer.restart()
+                } else {
                     root.closedAt = Date.now()
                     if (root.popupOpen) {
                         root.popupOpen = false
                     }
                 }
             })
+            d.widthChanged.connect(root.updateLiveBlur)
+            d.heightChanged.connect(root.updateLiveBlur)
             ownDialog = d
             applyDialogProps()
         } catch (e) {
@@ -390,6 +434,8 @@ PlasmoidItem {
     onBgStyleChanged: {
         applyDialogProps()
         refreshWallpaper()
+        updateLiveBlur()
+        blurSettleTimer.restart()
     }
 
     onCompactItemChanged: positionDialog()
@@ -406,6 +452,7 @@ PlasmoidItem {
         function onPopupCornerChanged() { root.positionDialog() }
         function onPopupGapChanged() { root.positionDialog() }
         function onPopupOffsetXChanged() { root.positionDialog() }
+        function onCornerRadiusChanged() { root.updateLiveBlur() }
     }
 
     preferredRepresentation: compactRepresentation

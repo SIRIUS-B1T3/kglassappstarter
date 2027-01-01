@@ -52,6 +52,23 @@ kpackagetool6 -t Plasma/Applet -u "$PKG_DIR" >/dev/null 2>&1 || {
     kpackagetool6 -t Plasma/Applet -i "$PKG_DIR"
 }
 
+# Yerel KWin canlı yuvarlatılmış bulanıklık eklentisini (KWindowEffects) derleyip kur
+BLUR_SRC="$(dirname "$PKG_DIR")/blur"
+INSTALLED_DIR="$HOME/.local/share/plasma/plasmoids/$PLUGIN_ID"
+if [[ -f "$BLUR_SRC/CMakeLists.txt" ]] && command -v cmake >/dev/null 2>&1; then
+    BLUR_BUILD="$(mktemp -d)"
+    echo "Canlı KWin bulanıklık eklentisi derleniyor..."
+    if cmake -S "$BLUR_SRC" -B "$BLUR_BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 \
+       && cmake --build "$BLUR_BUILD" >/dev/null 2>&1; then
+        mkdir -p "$INSTALLED_DIR/contents/ui/blur"
+        cp -f "$BLUR_BUILD/libkglassblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
+        echo "Canlı KWin bulanıklık eklentisi etkinleştirildi."
+    else
+        echo "Uyarı: KWin bulanıklık eklentisi derlenemedi (KF6WindowSystem geliştirme paketleri eksik olabilir), standart modla devam ediliyor."
+    fi
+    rm -rf "$BLUR_BUILD"
+fi
+
 VER=$(grep -o '"Version"[[:space:]]*:[[:space:]]*"[^"]*"' "$PKG_DIR/metadata.json" 2>/dev/null | head -1 | cut -d'"' -f4 || true)
 echo "Kuruldu (v${VER:-son sürüm}). Plasma yenileniyor..."
 
