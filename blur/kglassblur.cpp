@@ -36,25 +36,25 @@ static QRegion roundedRectRegion(int x, int y, int w, int h, int r)
     return region;
 }
 
-BlurHelper::BlurHelper(QObject *parent)
+AppStarterBlurHelper::AppStarterBlurHelper(QObject *parent)
     : QObject(parent)
 {
 }
 
-BlurHelper::~BlurHelper()
+AppStarterBlurHelper::~AppStarterBlurHelper()
 {
     if (m_window) {
         m_window->removeEventFilter(this);
     }
 }
 
-bool BlurHelper::isBlurAvailable() const
+bool AppStarterBlurHelper::isBlurAvailable() const
 {
     return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
 }
 
-void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
-                         qreal contrast, qreal intensity, qreal saturation)
+void AppStarterBlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
+                                   qreal contrast, qreal intensity, qreal saturation)
 {
     if (m_window && m_window != window) {
         m_window->removeEventFilter(this);
@@ -80,12 +80,12 @@ void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, 
     }
 }
 
-void BlurHelper::applyNow()
+void AppStarterBlurHelper::applyNow()
 {
     if (!m_window) {
         return;
     }
-    if (!m_enabled || m_width <= 0 || m_height <= 0) {
+    if (!m_enabled || m_width <= 0 || m_height <= 0 || !m_window->isVisible()) {
         KWindowEffects::enableBlurBehind(m_window, false);
         KWindowEffects::enableBackgroundContrast(m_window, false);
         return;
@@ -103,7 +103,7 @@ void BlurHelper::applyNow()
     );
 }
 
-void BlurHelper::scheduleReapply()
+void AppStarterBlurHelper::scheduleReapply()
 {
     if (m_reapplyScheduled || !m_window || !m_enabled) {
         return;
@@ -117,17 +117,24 @@ void BlurHelper::scheduleReapply()
     });
 }
 
-bool BlurHelper::eventFilter(QObject *watched, QEvent *event)
+bool AppStarterBlurHelper::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_window && m_enabled) {
+    if (watched == m_window) {
         switch (event->type()) {
+        case QEvent::Hide:
+            m_enabled = false;
+            KWindowEffects::enableBlurBehind(m_window, false);
+            KWindowEffects::enableBackgroundContrast(m_window, false);
+            break;
         case QEvent::Show:
         case QEvent::Expose:
         case QEvent::Resize:
         case QEvent::PlatformSurface:
         case QEvent::ThemeChange:
         case QEvent::PaletteChange:
-            scheduleReapply();
+            if (m_enabled) {
+                scheduleReapply();
+            }
             break;
         default:
             break;
@@ -136,7 +143,7 @@ bool BlurHelper::eventFilter(QObject *watched, QEvent *event)
     return QObject::eventFilter(watched, event);
 }
 
-void KGlassBlurPlugin::registerTypes(const char *uri)
+void KGlassAppStarterBlurPlugin::registerTypes(const char *uri)
 {
-    qmlRegisterType<BlurHelper>(uri, 1, 0, "BlurHelper");
+    qmlRegisterType<AppStarterBlurHelper>(uri, 1, 0, "AppStarterBlurHelper");
 }

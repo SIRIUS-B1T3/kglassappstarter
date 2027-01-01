@@ -71,10 +71,11 @@ if [[ -f "$BLUR_SRC/CMakeLists.txt" ]]; then
     )"
 
     mkdir -p "$INSTALLED_DIR/contents/ui/blur"
+    rm -f "$INSTALLED_DIR/contents/ui/blur/libkglassblur.so"
 
-    if [[ -f "$BLUR_CACHE_DIR/libkglassblur.so" && -f "$BLUR_CACHE_DIR/.build_hash" ]] \
+    if [[ -f "$BLUR_CACHE_DIR/libkglassappstarterblur.so" && -f "$BLUR_CACHE_DIR/.build_hash" ]] \
        && [[ "$(cat "$BLUR_CACHE_DIR/.build_hash" 2>/dev/null || true)" == "$SRC_HASH" ]]; then
-        cp -f "$BLUR_CACHE_DIR/libkglassblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
+        cp -f "$BLUR_CACHE_DIR/libkglassappstarterblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
         echo "Canlı KWin bulanıklık eklentisi önbellekten yüklendi (yeniden derleme gerekmedi)."
     elif command -v cmake >/dev/null 2>&1; then
         BLUR_BUILD="$(mktemp -d)"
@@ -86,9 +87,9 @@ if [[ -f "$BLUR_SRC/CMakeLists.txt" ]]; then
         if cmake -S "$BLUR_SRC" -B "$BLUR_BUILD" "${CMAKE_GEN[@]}" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>"$BLUR_BUILD/err.log" \
            && cmake --build "$BLUR_BUILD" --parallel >/dev/null 2>>"$BLUR_BUILD/err.log"; then
             mkdir -p "$BLUR_CACHE_DIR"
-            cp -f "$BLUR_BUILD/libkglassblur.so" "$BLUR_CACHE_DIR/libkglassblur.so"
+            cp -f "$BLUR_BUILD/libkglassappstarterblur.so" "$BLUR_CACHE_DIR/libkglassappstarterblur.so"
             printf '%s\n' "$SRC_HASH" > "$BLUR_CACHE_DIR/.build_hash"
-            cp -f "$BLUR_BUILD/libkglassblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
+            cp -f "$BLUR_BUILD/libkglassappstarterblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
             echo "Canlı KWin bulanıklık eklentisi derlendi ve önbelleğe alındı."
         else
             echo "Uyarı: KWin bulanıklık eklentisi derlenemedi."

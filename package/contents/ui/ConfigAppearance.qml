@@ -73,7 +73,7 @@ KCM.SimpleKCM {
 
     Component.onCompleted: {
         try {
-            const h = Qt.createQmlObject('import "blur" as KGlassBlur\nKGlassBlur.BlurHelper {}', appearancePage, "cfgBlurCheck")
+            const h = Qt.createQmlObject('import "blur" as KGlassAppStarterBlur\nKGlassAppStarterBlur.AppStarterBlurHelper {}', appearancePage, "cfgBlurCheck")
             if (h) {
                 appearancePage.blurPluginLoaded = true
                 appearancePage.kwinBlurEffectOn = !!h.isBlurAvailable()
@@ -191,7 +191,7 @@ KCM.SimpleKCM {
             QQC2.Slider {
                 id: opacitySlider
                 from: 0.25
-                to: 0.96
+                to: 0.90
                 stepSize: 0.02
                 Layout.preferredWidth: 160
             }

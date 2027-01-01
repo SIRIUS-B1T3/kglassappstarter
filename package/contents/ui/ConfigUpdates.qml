@@ -19,7 +19,7 @@ KCM.SimpleKCM {
         repo: repoField.text || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.9"
+                        : "1.1.10"
         createBackup: backupBox.checked
     }
 

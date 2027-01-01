@@ -114,7 +114,7 @@ Item {
         return false
     }
 
-    readonly property real glassAlpha: Math.max(0.25, Math.min(0.96, Plasmoid.configuration.glassOpacity))
+    readonly property real glassAlpha: Math.max(0.25, Math.min(0.90, Plasmoid.configuration.glassOpacity))
     readonly property int cardRadius: Math.max(0, Math.min(40, Plasmoid.configuration.cornerRadius))
 
     // Tema bazlı özelleştirilebilir arka plan rengi

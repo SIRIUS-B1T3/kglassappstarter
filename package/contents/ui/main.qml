@@ -89,7 +89,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.9"
+                        : "1.1.10"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -148,9 +148,10 @@ PlasmoidItem {
         if (blurHelper) return
         try {
             blurHelper = Qt.createQmlObject(
-                'import "blur" as KGlassBlur\nKGlassBlur.BlurHelper {}',
-                root, "kglassBlurHelper")
+                'import "blur" as KGlassAppStarterBlur\nKGlassAppStarterBlur.AppStarterBlurHelper {}',
+                root, "kglassAppStarterBlurHelper")
         } catch (e) {
+            console.warn("KGlassAppStarter: blurHelper load failed:", e)
             blurHelper = null
         }
     }
@@ -179,6 +180,19 @@ PlasmoidItem {
         } catch (e) {}
     }
 
+    function stopBlurTimers() {
+        blurSettleTimer.stop()
+        themeGuard60.stop()
+        themeGuard380.stop()
+        themeGuard900.stop()
+    }
+
+    function scheduleThemeReapply() {
+        themeGuard60.restart()
+        themeGuard380.restart()
+        themeGuard900.restart()
+    }
+
     function enforceCustomBackground() {
         // Sistem teması değiştiğinde PlasmaQuick::Dialog kendi temasını ve backgroundHints'ini
         // yeniden uygulayabilir; özel kart modunda çerçevesiz cam ve KWin blur'u geri yükle.
@@ -186,29 +200,44 @@ PlasmoidItem {
             ? PlasmaCore.Types.DefaultBackground
             : PlasmaCore.Types.NoBackground
         applyDialogProps()
-        updateLiveBlur()
-        blurSettleTimer.restart()
+        if (ownDialog && ownDialog.visible) {
+            updateLiveBlur()
+        }
     }
 
     Timer {
         id: blurSettleTimer
-        interval: 80
+        interval: 60
         repeat: false
         onTriggered: root.updateLiveBlur()
     }
 
     Timer {
-        id: themeGuardTimer
-        interval: 120
+        id: themeGuard60
+        interval: 60
         repeat: false
         onTriggered: root.enforceCustomBackground()
     }
 
-    // Sistem teması / renk şeması değiştiğinde özel kart arka planını ve blur'u koru
+    Timer {
+        id: themeGuard380
+        interval: 380
+        repeat: false
+        onTriggered: root.enforceCustomBackground()
+    }
+
+    Timer {
+        id: themeGuard900
+        interval: 900
+        repeat: false
+        onTriggered: root.enforceCustomBackground()
+    }
+
+    // Sistem teması / renk şeması değiştiğinde özel kart arka planını ve blur'u kademeli (60/380/900 ms) koru
     readonly property color _watchedThemeBg: Kirigami.Theme.backgroundColor
     readonly property color _watchedThemeText: Kirigami.Theme.textColor
-    on_WatchedThemeBgChanged: themeGuardTimer.restart()
-    on_WatchedThemeTextChanged: themeGuardTimer.restart()
+    on_WatchedThemeBgChanged: scheduleThemeReapply()
+    on_WatchedThemeTextChanged: scheduleThemeReapply()
 
     Component.onCompleted: {
         initBlurHelper()
@@ -398,10 +427,11 @@ PlasmoidItem {
             d.visibleChanged.connect(function () {
                 if (d.visible) {
                     root.applyDialogProps()
-                    root.updateLiveBlur()
                     Qt.callLater(root.updateLiveBlur)
                     blurSettleTimer.restart()
                 } else {
+                    root.stopBlurTimers()
+                    root.updateLiveBlur()
                     root.closedAt = Date.now()
                     if (root.popupOpen) {
                         root.popupOpen = false
@@ -459,9 +489,11 @@ PlasmoidItem {
             if (!expanded) expanded = true
         } else {
             armDeactivate.stop()
+            stopBlurTimers()
             if (ownDialog && ownDialog.visible) {
                 ownDialog.visible = false
             }
+            updateLiveBlur()
             if (expanded) expanded = false
         }
     }

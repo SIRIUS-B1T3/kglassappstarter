@@ -6,12 +6,12 @@
 #include <QQmlExtensionPlugin>
 #include <QWindow>
 
-class BlurHelper : public QObject
+class AppStarterBlurHelper : public QObject
 {
     Q_OBJECT
 public:
-    explicit BlurHelper(QObject *parent = nullptr);
-    ~BlurHelper() override;
+    explicit AppStarterBlurHelper(QObject *parent = nullptr);
+    ~AppStarterBlurHelper() override;
 
     Q_INVOKABLE bool isBlurAvailable() const;
     Q_INVOKABLE void setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
@@ -37,7 +37,7 @@ private:
     bool m_reapplyScheduled = false;
 };
 
-class KGlassBlurPlugin : public QQmlExtensionPlugin
+class KGlassAppStarterBlurPlugin : public QQmlExtensionPlugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)

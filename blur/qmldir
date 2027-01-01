@@ -1,2 +1,2 @@
-module KGlassBlur
-plugin kglassblur
+module KGlassAppStarterBlur
+plugin kglassappstarterblur

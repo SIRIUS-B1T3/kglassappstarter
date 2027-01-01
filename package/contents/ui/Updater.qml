@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.9"
+    property string currentVersion: "1.1.10"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
@@ -402,14 +402,14 @@ Item {
                 + "if [ -f \"$BLUR_SRC/CMakeLists.txt\" ]; then "
                 + "QT_V=$(qmake6 -query QT_VERSION 2>/dev/null || echo unknown); "
                 + "H=$({ printf 'qt=%s\\n' \"$QT_V\"; for f in CMakeLists.txt kglassblur.h kglassblur.cpp qmldir; do [ -f \"$BLUR_SRC/$f\" ] && sha256sum \"$BLUR_SRC/$f\" | awk '{print $1}'; done; } | sha256sum | awk '{print $1}'); "
-                + "mkdir -p \"$CUR/contents/ui/blur\"; "
-                + "if [ -f \"$BLUR_CACHE/libkglassblur.so\" ] && [ -f \"$BLUR_CACHE/.build_hash\" ] && [ \"$(cat \"$BLUR_CACHE/.build_hash\" 2>/dev/null)\" = \"$H\" ]; then "
-                + "cp -f \"$BLUR_CACHE/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; "
+                + "mkdir -p \"$CUR/contents/ui/blur\" && rm -f \"$CUR/contents/ui/blur/libkglassblur.so\"; "
+                + "if [ -f \"$BLUR_CACHE/libkglassappstarterblur.so\" ] && [ -f \"$BLUR_CACHE/.build_hash\" ] && [ \"$(cat \"$BLUR_CACHE/.build_hash\" 2>/dev/null)\" = \"$H\" ]; then "
+                + "cp -f \"$BLUR_CACHE/libkglassappstarterblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; "
                 + "elif command -v cmake >/dev/null 2>&1; then "
                 + "GEN=\"\"; command -v ninja >/dev/null 2>&1 && GEN=\"-G Ninja\"; "
                 + "if cmake -S \"$BLUR_SRC\" -B \"$TMP/blur-build\" $GEN -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 && cmake --build \"$TMP/blur-build\" --parallel >/dev/null 2>&1; then "
-                + "mkdir -p \"$BLUR_CACHE\" && cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_CACHE/libkglassblur.so\" && printf '%s\\n' \"$H\" > \"$BLUR_CACHE/.build_hash\" && "
-                + "cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; fi; fi; fi",
+                + "mkdir -p \"$BLUR_CACHE\" && cp -f \"$TMP/blur-build/libkglassappstarterblur.so\" \"$BLUR_CACHE/libkglassappstarterblur.so\" && printf '%s\\n' \"$H\" > \"$BLUR_CACHE/.build_hash\" && "
+                + "cp -f \"$TMP/blur-build/libkglassappstarterblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; fi; fi; fi",
             "echo 'UPDATE_OK'"
         ].join("\n")
 
