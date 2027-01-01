@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.7"
+    property string currentVersion: "1.1.8"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""

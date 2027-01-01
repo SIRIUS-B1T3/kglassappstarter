@@ -252,7 +252,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Kontrastı:")
-            visible: bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: contrastSlider
@@ -269,7 +269,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Parlaklığı:")
-            visible: bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: intensitySlider
@@ -286,7 +286,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Doygunluğu:")
-            visible: bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: saturationSlider
@@ -318,12 +318,30 @@ KCM.SimpleKCM {
             }
         }
 
-        QQC2.SpinBox {
-            id: radiusSpin
-            Kirigami.FormData.label: i18n("Köşe Yuvarlaklığı (px):")
-            enabled: bgStyleCombo.currentIndex !== 0
-            from: 8
-            to: 32
+        RowLayout {
+            Kirigami.FormData.label: i18n("Köşe Yuvarlaklığı (Radius):")
+
+            QQC2.Slider {
+                id: radiusSlider
+                from: 0
+                to: 40
+                stepSize: 1
+                value: radiusSpin.value
+                Layout.preferredWidth: 160
+                onMoved: radiusSpin.value = Math.round(value)
+            }
+
+            QQC2.SpinBox {
+                id: radiusSpin
+                from: 0
+                to: 40
+                editable: true
+            }
+
+            QQC2.Label {
+                text: "px"
+                opacity: 0.7
+            }
         }
 
         QQC2.ComboBox {

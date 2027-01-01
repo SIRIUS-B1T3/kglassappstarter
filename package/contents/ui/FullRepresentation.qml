@@ -33,7 +33,8 @@ Item {
     readonly property int maxBaseHeight: 820
 
     readonly property int bgStyle: plasmoidRoot.bgStyle
-    readonly property int shadowPad: bgStyle === 0 ? 0 : 12
+    readonly property bool hasNativePlasmaFrame: bgStyle === 0 && !plasmoidRoot.useCustomPlasmaRadius
+    readonly property int shadowPad: hasNativePlasmaFrame ? 0 : 12
 
     // Dinamik yeniden boyutlandırma için canlı boyut durumu
     property int liveWidth: Math.max(minBaseWidth, Math.min(maxBaseWidth, Plasmoid.configuration.popupWidth || 480))
@@ -114,7 +115,7 @@ Item {
     }
 
     readonly property real glassAlpha: Math.max(0.25, Math.min(0.96, Plasmoid.configuration.glassOpacity))
-    readonly property int cardRadius: bgStyle === 0 ? 12 : Plasmoid.configuration.cornerRadius
+    readonly property int cardRadius: Math.max(0, Math.min(40, Plasmoid.configuration.cornerRadius))
 
     // Tema bazlı özelleştirilebilir arka plan rengi
     readonly property color resolvedBaseBg: {
@@ -283,16 +284,37 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
-        // Stil 0: Canlı KWin dinamik bulanıklığı üzerine isteğe bağlı özel cam renk tonu
+        // Stil 0: Plasma Teması (özel köşe yuvarlaklığı + canlı KWin blur veya yerleşik Plasma çerçevesi)
         Rectangle {
             anchors.fill: parent
-            visible: fullRoot.bgStyle === 0 && Plasmoid.configuration.useCustomBgColors
+            visible: fullRoot.bgStyle === 0 && (plasmoidRoot.useCustomPlasmaRadius || Plasmoid.configuration.useCustomBgColors)
             radius: fullRoot.cardRadius
             antialiasing: true
-            color: Qt.rgba(fullRoot.resolvedBaseBg.r, fullRoot.resolvedBaseBg.g, fullRoot.resolvedBaseBg.b,
-                           Math.min(0.60, fullRoot.glassAlpha * 0.55))
+            color: {
+                if (Plasmoid.configuration.useCustomBgColors) {
+                    return Qt.rgba(fullRoot.resolvedBaseBg.r, fullRoot.resolvedBaseBg.g, fullRoot.resolvedBaseBg.b,
+                                   plasmoidRoot.useCustomPlasmaRadius ? fullRoot.glassAlpha : Math.min(0.60, fullRoot.glassAlpha * 0.55))
+                }
+                const bg = Kirigami.Theme.backgroundColor
+                return Qt.rgba(bg.r, bg.g, bg.b, fullRoot.glassAlpha)
+            }
+            border.width: plasmoidRoot.useCustomPlasmaRadius ? 1 : 0
+            border.color: Qt.alpha(Kirigami.Theme.textColor, fullRoot.isDarkGlass ? 0.16 : 0.14)
 
             Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
+            Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
+            Behavior on radius { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                visible: plasmoidRoot.useCustomPlasmaRadius
+                radius: Math.max(0, parent.radius - 1)
+                antialiasing: true
+                color: "transparent"
+                border.width: 1
+                border.color: fullRoot.innerHighlightColor
+            }
         }
 
         // Stil 1: Çerçevesiz buzlu saydam kart

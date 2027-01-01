@@ -8,11 +8,12 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
-    // stil 0 = Plasma tema çerçevesi (KWin blur), 1 = çerçevesiz buzlu kart, 2 = duvar kağıdı camı
+    // stil 0 = Plasma teması (özel köşe yuvarlaklığı + canlı KWin blur), 1 = çerçevesiz canlı buzlu cam, 2 = duvar kağıdı camı
     readonly property int bgStyle: Plasmoid.configuration.backgroundStyle
+    readonly property bool useCustomPlasmaRadius: bgStyle === 0 && blurHelper !== null
     readonly property bool useFramelessDialog: !dialogFailed
 
-    Plasmoid.backgroundHints: bgStyle === 0 ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: (bgStyle === 0 && !useCustomPlasmaRadius) ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
 
     // KÖK NEDEN DÜZELTMESİ: Klavye kısayolu Applet::activated() sinyalinde Plasma, varsayılan olarak
     // `expanded`'ı da değiştirir (AppletQuickItem.activationTogglesExpanded = true) ve Plasma'nın kendi
@@ -89,7 +90,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.7"
+                        : "1.1.8"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -158,11 +159,11 @@ PlasmoidItem {
     function updateLiveBlur() {
         if (!blurHelper || !ownDialog) return
         try {
-            if (root.bgStyle === 1 && ownDialog.visible) {
+            if ((root.bgStyle === 1 || root.useCustomPlasmaRadius) && ownDialog.visible) {
                 const pad = 12
                 const cw = Math.max(0, Math.round(ownDialog.width) - pad * 2)
                 const ch = Math.max(0, Math.round(ownDialog.height) - pad * 2)
-                const rad = Math.max(0, Plasmoid.configuration.cornerRadius || 22)
+                const rad = Math.max(0, Math.min(40, Plasmoid.configuration.cornerRadius))
                 const con = Plasmoid.configuration.blurContrast || 1.05
                 const inten = Plasmoid.configuration.blurIntensity || 1.0
                 const sat = Plasmoid.configuration.blurSaturation || 1.15
@@ -340,7 +341,7 @@ PlasmoidItem {
         }
         try { ownDialog.location = effLoc } catch (e) {}
         try {
-            ownDialog.backgroundHints = root.bgStyle === 0
+            ownDialog.backgroundHints = (root.bgStyle === 0 && !root.useCustomPlasmaRadius)
                 ? PlasmaCore.Dialog.StandardBackground
                 : PlasmaCore.Dialog.NoBackground
         } catch (e) {}
@@ -355,7 +356,7 @@ PlasmoidItem {
     function ensureDialog() {
         if (ownDialog || dialogFailed) return
         try {
-            const initBg = root.bgStyle === 0
+            const initBg = (root.bgStyle === 0 && !root.useCustomPlasmaRadius)
                 ? "PlasmaCore.Dialog.StandardBackground"
                 : "PlasmaCore.Dialog.NoBackground"
             const d = Qt.createQmlObject(

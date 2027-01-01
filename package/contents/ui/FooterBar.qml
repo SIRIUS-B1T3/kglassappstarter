@@ -18,8 +18,8 @@ Rectangle {
     color: fullRoot.footerColor
     topLeftRadius: 0
     topRightRadius: 0
-    bottomLeftRadius: fullRoot.bgStyle === 0 ? 0 : fullRoot.cardRadius
-    bottomRightRadius: fullRoot.bgStyle === 0 ? 0 : fullRoot.cardRadius
+    bottomLeftRadius: fullRoot.hasNativePlasmaFrame ? 0 : fullRoot.cardRadius
+    bottomRightRadius: fullRoot.hasNativePlasmaFrame ? 0 : fullRoot.cardRadius
     antialiasing: true
     Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
 
