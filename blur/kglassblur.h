@@ -10,7 +10,9 @@ class BlurHelper : public QObject
 public:
     explicit BlurHelper(QObject *parent = nullptr);
 
-    Q_INVOKABLE void setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius);
+    Q_INVOKABLE bool isBlurAvailable() const;
+    Q_INVOKABLE void setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
+                             qreal contrast = 1.05, qreal intensity = 1.0, qreal saturation = 1.15);
 };
 
 class KGlassBlurPlugin : public QQmlExtensionPlugin

@@ -16,13 +16,11 @@ static QRegion roundedRectRegion(int x, int y, int w, int h, int r)
     }
 
     QRegion region;
-    // Middle full-width band
     const int midH = h - 2 * radius;
     if (midH > 0) {
         region += QRect(x, y + radius, w, midH);
     }
 
-    // Pixel-accurate rounded top & bottom corner scanlines
     const double rf = static_cast<double>(radius);
     for (int i = 0; i < radius; ++i) {
         const double dy = rf - (i + 0.5);
@@ -42,7 +40,13 @@ BlurHelper::BlurHelper(QObject *parent)
 {
 }
 
-void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius)
+bool BlurHelper::isBlurAvailable() const
+{
+    return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
+}
+
+void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
+                         qreal contrast, qreal intensity, qreal saturation)
 {
     if (!window) {
         return;
@@ -55,7 +59,14 @@ void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, 
 
     const QRegion region = roundedRectRegion(x, y, width, height, radius);
     KWindowEffects::enableBlurBehind(window, true, region);
-    KWindowEffects::enableBackgroundContrast(window, true, 1.05, 1.0, 1.15, region);
+    KWindowEffects::enableBackgroundContrast(
+        window,
+        true,
+        qBound(0.2, contrast, 3.0),
+        qBound(0.2, intensity, 2.5),
+        qBound(0.0, saturation, 3.0),
+        region
+    );
 }
 
 void KGlassBlurPlugin::registerTypes(const char *uri)

@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
+import org.kde.plasma.plasma5support as P5Support
 
 KCM.SimpleKCM {
     id: appearancePage
@@ -15,6 +16,9 @@ KCM.SimpleKCM {
     property string cfg_lightBgColor: "#f2f5fa"
     property alias cfg_glassOpacity: opacitySlider.value
     property alias cfg_blurAmount: blurSlider.value
+    property alias cfg_blurContrast: contrastSlider.value
+    property alias cfg_blurIntensity: intensitySlider.value
+    property alias cfg_blurSaturation: saturationSlider.value
     property alias cfg_cornerRadius: radiusSpin.value
     property alias cfg_gridDensity: densityCombo.currentIndex
     property alias cfg_popupAlign: alignCombo.currentIndex
@@ -23,6 +27,67 @@ KCM.SimpleKCM {
     property alias cfg_popupOffsetX: offsetXSpin.value
     property int cfg_popupWidth: 480
     property int cfg_popupHeight: 592
+
+    property bool blurPluginLoaded: false
+    property bool kwinBlurEffectOn: true
+    property int kwinBlurStrength: 10
+    property int kwinNoiseStrength: 2
+    property bool _kwinLoaded: false
+
+    P5Support.DataSource {
+        id: kwinExec
+        engine: "executable"
+        connectedSources: []
+        onNewData: (sourceName, data) => {
+            kwinExec.disconnectSource(sourceName)
+            if (sourceName.indexOf("##READ_KWIN_BLUR##") >= 0) {
+                const lines = (data["stdout"] || "").trim().split("\n")
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim()
+                    if (line.indexOf("STRENGTH=") === 0) {
+                        const v = parseInt(line.substring(9), 10)
+                        if (!isNaN(v) && v >= 1 && v <= 15) appearancePage.kwinBlurStrength = v
+                    } else if (line.indexOf("NOISE=") === 0) {
+                        const n = parseInt(line.substring(6), 10)
+                        if (!isNaN(n) && n >= 0 && n <= 14) appearancePage.kwinNoiseStrength = n
+                    }
+                }
+                appearancePage._kwinLoaded = true
+            }
+        }
+    }
+
+    Timer {
+        id: kwinApplyTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            const s = Math.max(1, Math.min(15, Math.round(appearancePage.kwinBlurStrength)))
+            const n = Math.max(0, Math.min(14, Math.round(appearancePage.kwinNoiseStrength)))
+            const cmd = "kwriteconfig6 --file kwinrc --group Effect-blur --key BlurStrength " + s
+                      + " && kwriteconfig6 --file kwinrc --group Effect-blur --key NoiseStrength " + n
+                      + " && qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect blur >/dev/null 2>&1 || true"
+            kwinExec.connectSource(cmd)
+        }
+    }
+
+    Component.onCompleted: {
+        try {
+            const h = Qt.createQmlObject('import "blur" as KGlassBlur\nKGlassBlur.BlurHelper {}', appearancePage, "cfgBlurCheck")
+            if (h) {
+                appearancePage.blurPluginLoaded = true
+                appearancePage.kwinBlurEffectOn = !!h.isBlurAvailable()
+                h.destroy()
+            }
+        } catch (e) {
+            appearancePage.blurPluginLoaded = false
+        }
+        const readCmd = "echo '##READ_KWIN_BLUR##'; "
+                      + "s=$(kreadconfig6 --file kwinrc --group Effect-blur --key BlurStrength 2>/dev/null); "
+                      + "n=$(kreadconfig6 --file kwinrc --group Effect-blur --key NoiseStrength 2>/dev/null); "
+                      + "echo \"STRENGTH=${s:-10}\"; echo \"NOISE=${n:-2}\""
+        kwinExec.connectSource(readCmd)
+    }
 
     ColorDialog {
         id: darkColorDialog
@@ -129,6 +194,110 @@ KCM.SimpleKCM {
 
             QQC2.Label {
                 text: Math.round(opacitySlider.value * 100) + "%"
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: bgStyleCombo.currentIndex === 1 && (!appearancePage.blurPluginLoaded || !appearancePage.kwinBlurEffectOn)
+            type: Kirigami.MessageType.Warning
+            text: !appearancePage.blurPluginLoaded
+                  ? i18n("Canlı KWin bulanıklık eklentisi bu sistemde derlenmemiş. Etkinleştirmek için cmake ve g++ (Arch: pacman -S cmake gcc ninja) kurup install.sh betiğini tekrar çalıştırın.")
+                  : i18n("KWin 'Bulanıklık (Blur)' masaüstü efekti kapalı görünüyor. Sistem Ayarları → Masaüstü Efektleri'nden Bulanıklık efektini açın.")
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("KWin Bulanıklık Oranı:")
+            visible: bgStyleCombo.currentIndex === 1 || bgStyleCombo.currentIndex === 0
+
+            QQC2.Slider {
+                id: kwinBlurSlider
+                from: 1
+                to: 15
+                stepSize: 1
+                value: appearancePage.kwinBlurStrength
+                Layout.preferredWidth: 160
+                onMoved: {
+                    appearancePage.kwinBlurStrength = Math.round(value)
+                    if (appearancePage._kwinLoaded) kwinApplyTimer.restart()
+                }
+            }
+
+            QQC2.Label {
+                text: Math.round(kwinBlurSlider.value) + " / 15"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Cam Kumlanması (Noise):")
+            visible: bgStyleCombo.currentIndex === 1 || bgStyleCombo.currentIndex === 0
+
+            QQC2.Slider {
+                id: kwinNoiseSlider
+                from: 0
+                to: 14
+                stepSize: 1
+                value: appearancePage.kwinNoiseStrength
+                Layout.preferredWidth: 160
+                onMoved: {
+                    appearancePage.kwinNoiseStrength = Math.round(value)
+                    if (appearancePage._kwinLoaded) kwinApplyTimer.restart()
+                }
+            }
+
+            QQC2.Label {
+                text: Math.round(kwinNoiseSlider.value) + " / 14"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Arka Plan Kontrastı:")
+            visible: bgStyleCombo.currentIndex === 1
+
+            QQC2.Slider {
+                id: contrastSlider
+                from: 0.50
+                to: 2.00
+                stepSize: 0.05
+                Layout.preferredWidth: 160
+            }
+
+            QQC2.Label {
+                text: Math.round(contrastSlider.value * 100) + "%"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Arka Plan Parlaklığı:")
+            visible: bgStyleCombo.currentIndex === 1
+
+            QQC2.Slider {
+                id: intensitySlider
+                from: 0.50
+                to: 1.80
+                stepSize: 0.05
+                Layout.preferredWidth: 160
+            }
+
+            QQC2.Label {
+                text: Math.round(intensitySlider.value * 100) + "%"
+            }
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: i18n("Arka Plan Doygunluğu:")
+            visible: bgStyleCombo.currentIndex === 1
+
+            QQC2.Slider {
+                id: saturationSlider
+                from: 0.00
+                to: 2.50
+                stepSize: 0.05
+                Layout.preferredWidth: 160
+            }
+
+            QQC2.Label {
+                text: Math.round(saturationSlider.value * 100) + "%"
             }
         }
 

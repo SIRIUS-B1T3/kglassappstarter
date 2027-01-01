@@ -32,6 +32,15 @@
         <entry name="blurAmount" type="Double">
             <default>0.85</default>
         </entry>
+        <entry name="blurContrast" type="Double">
+            <default>1.05</default>
+        </entry>
+        <entry name="blurIntensity" type="Double">
+            <default>1.00</default>
+        </entry>
+        <entry name="blurSaturation" type="Double">
+            <default>1.15</default>
+        </entry>
         <entry name="cornerRadius" type="Int">
             <default>22</default>
         </entry>

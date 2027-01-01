@@ -89,7 +89,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.5"
+                        : "1.1.6"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -163,9 +163,12 @@ PlasmoidItem {
                 const cw = Math.max(0, Math.round(ownDialog.width) - pad * 2)
                 const ch = Math.max(0, Math.round(ownDialog.height) - pad * 2)
                 const rad = Math.max(0, Plasmoid.configuration.cornerRadius || 22)
-                blurHelper.setBlur(ownDialog, cw > 0 && ch > 0, pad, pad, cw, ch, rad)
+                const con = Plasmoid.configuration.blurContrast || 1.05
+                const inten = Plasmoid.configuration.blurIntensity || 1.0
+                const sat = Plasmoid.configuration.blurSaturation || 1.15
+                blurHelper.setBlur(ownDialog, cw > 0 && ch > 0, pad, pad, cw, ch, rad, con, inten, sat)
             } else if (root.bgStyle !== 0) {
-                blurHelper.setBlur(ownDialog, false, 0, 0, 0, 0, 0)
+                blurHelper.setBlur(ownDialog, false, 0, 0, 0, 0, 0, 1.0, 1.0, 1.0)
             }
         } catch (e) {}
     }
@@ -453,6 +456,9 @@ PlasmoidItem {
         function onPopupGapChanged() { root.positionDialog() }
         function onPopupOffsetXChanged() { root.positionDialog() }
         function onCornerRadiusChanged() { root.updateLiveBlur() }
+        function onBlurContrastChanged() { root.updateLiveBlur() }
+        function onBlurIntensityChanged() { root.updateLiveBlur() }
+        function onBlurSaturationChanged() { root.updateLiveBlur() }
     }
 
     preferredRepresentation: compactRepresentation
