@@ -33,7 +33,7 @@ Item {
     readonly property int maxBaseHeight: 820
 
     readonly property int bgStyle: plasmoidRoot.bgStyle
-    readonly property bool hasNativePlasmaFrame: bgStyle === 0 && !plasmoidRoot.useCustomPlasmaRadius
+    readonly property bool hasNativePlasmaFrame: bgStyle === 0
     readonly property int shadowPad: hasNativePlasmaFrame ? 0 : 12
 
     // Dinamik yeniden boyutlandırma için canlı boyut durumu
@@ -128,12 +128,7 @@ Item {
         return isDarkGlass ? Qt.rgba(0.11, 0.13, 0.17, 1.0) : Qt.rgba(0.95, 0.96, 0.98, 1.0)
     }
 
-    readonly property color surfaceColor: {
-        const a = bgStyle === 2
-                  ? Math.max(isDarkGlass ? 0.42 : 0.52, glassAlpha - 0.12)
-                  : glassAlpha
-        return Qt.rgba(resolvedBaseBg.r, resolvedBaseBg.g, resolvedBaseBg.b, a)
-    }
+    readonly property color surfaceColor: Qt.rgba(resolvedBaseBg.r, resolvedBaseBg.g, resolvedBaseBg.b, glassAlpha)
 
     readonly property color outerBorderColor: isDarkGlass
         ? Qt.rgba(1.0, 1.0, 1.0, 0.15)
@@ -284,40 +279,7 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
-        // Stil 0: Plasma Teması (özel köşe yuvarlaklığı + canlı KWin blur veya yerleşik Plasma çerçevesi)
-        Rectangle {
-            anchors.fill: parent
-            visible: fullRoot.bgStyle === 0 && (plasmoidRoot.useCustomPlasmaRadius || Plasmoid.configuration.useCustomBgColors)
-            radius: fullRoot.cardRadius
-            antialiasing: true
-            color: {
-                if (Plasmoid.configuration.useCustomBgColors) {
-                    return Qt.rgba(fullRoot.resolvedBaseBg.r, fullRoot.resolvedBaseBg.g, fullRoot.resolvedBaseBg.b,
-                                   plasmoidRoot.useCustomPlasmaRadius ? fullRoot.glassAlpha : Math.min(0.60, fullRoot.glassAlpha * 0.55))
-                }
-                const bg = Kirigami.Theme.backgroundColor
-                return Qt.rgba(bg.r, bg.g, bg.b, fullRoot.glassAlpha)
-            }
-            border.width: plasmoidRoot.useCustomPlasmaRadius ? 1 : 0
-            border.color: Qt.alpha(Kirigami.Theme.textColor, fullRoot.isDarkGlass ? 0.16 : 0.14)
-
-            Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
-            Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
-            Behavior on radius { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                visible: plasmoidRoot.useCustomPlasmaRadius
-                radius: Math.max(0, parent.radius - 1)
-                antialiasing: true
-                color: "transparent"
-                border.width: 1
-                border.color: fullRoot.innerHighlightColor
-            }
-        }
-
-        // Stil 1: Çerçevesiz buzlu saydam kart
+        // Stil 1: Özelleştirilebilir Cam Kart (Canlı KWin yuvarlatılmış bulanıklık destekli)
         Rectangle {
             anchors.fill: parent
             visible: fullRoot.bgStyle === 1
@@ -329,6 +291,7 @@ Item {
 
             Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
             Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
+            Behavior on radius { NumberAnimation { duration: fullRoot.animFast; easing.type: Easing.OutCubic } }
 
             Rectangle {
                 anchors.fill: parent
@@ -341,19 +304,6 @@ Item {
 
                 Behavior on border.color { ColorAnimation { duration: fullRoot.animStd } }
             }
-        }
-
-        // Stil 2: Gerçek duvar kağıdı bulanıklığı
-        GlassBackground {
-            anchors.fill: parent
-            visible: fullRoot.bgStyle === 2
-            active: (plasmoidRoot.popupOpen || plasmoidRoot.expanded) && fullRoot.bgStyle === 2
-            wallpaper: plasmoidRoot.wallpaperPath
-            radius: fullRoot.cardRadius
-            tintColor: fullRoot.surfaceColor
-            outerBorderColor: fullRoot.outerBorderColor
-            innerHighlightColor: fullRoot.innerHighlightColor
-            blurAmount: Plasmoid.configuration.blurAmount
         }
 
         // Doğrudan yerel sahne grafiğinde çizim (offscreen FBO/MultiEffect yok -> %100 keskin yazılar ve simgeler)

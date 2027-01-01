@@ -10,7 +10,7 @@
             <default>start-here-kde-symbolic</default>
         </entry>
         <entry name="backgroundStyle" type="Int">
-            <!-- 0 = Plasma Teması (Standart Çerçeve), 1 = Çerçevesiz Canlı Buzlu Cam (KWin Blur), 2 = Duvar Kağıdı Camı (Statik) -->
+            <!-- 0 = KDE Varsayılan (Plasma Teması), 1 = Özelleştirilebilir Cam Kart -->
             <default>1</default>
         </entry>
         <entry name="glassTheme" type="Int">

@@ -9,13 +9,13 @@ import org.kde.plasma.plasma5support as P5Support
 KCM.SimpleKCM {
     id: appearancePage
 
-    property alias cfg_backgroundStyle: bgStyleCombo.currentIndex
+    property int cfg_backgroundStyle: 1
     property alias cfg_glassTheme: themeCombo.currentIndex
     property alias cfg_useCustomBgColors: customColorsCheck.checked
     property string cfg_darkBgColor: "#1c212b"
     property string cfg_lightBgColor: "#f2f5fa"
     property alias cfg_glassOpacity: opacitySlider.value
-    property alias cfg_blurAmount: blurSlider.value
+    property real cfg_blurAmount: 0.85
     property alias cfg_blurContrast: contrastSlider.value
     property alias cfg_blurIntensity: intensitySlider.value
     property alias cfg_blurSaturation: saturationSlider.value
@@ -113,15 +113,17 @@ KCM.SimpleKCM {
             id: bgStyleCombo
             Kirigami.FormData.label: i18n("Arka Plan Stili:")
             model: [
-                i18n("Plasma Teması (Standart Çerçeve)"),
-                i18n("Çerçevesiz Canlı Buzlu Cam (Önerilen)"),
-                i18n("Duvar Kağıdı Camı (Statik)")
+                i18n("KDE Varsayılan (Plasma Teması)"),
+                i18n("Özelleştirilebilir Cam Kart")
             ]
+            currentIndex: appearancePage.cfg_backgroundStyle === 0 ? 0 : 1
+            onActivated: (idx) => { appearancePage.cfg_backgroundStyle = idx }
         }
 
         QQC2.ComboBox {
             id: themeCombo
             Kirigami.FormData.label: i18n("Cam Teması:")
+            visible: bgStyleCombo.currentIndex === 1
             model: [
                 i18n("Açık Buzlu Cam"),
                 i18n("Koyu Buzlu Cam"),
@@ -132,12 +134,13 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: customColorsCheck
             Kirigami.FormData.label: i18n("Özel Tema Renkleri:")
+            visible: bgStyleCombo.currentIndex === 1
             text: i18n("Karanlık ve aydınlık tema için özel kart rengi kullan")
         }
 
         RowLayout {
             Kirigami.FormData.label: i18n("Karanlık Tema Rengi:")
-            visible: customColorsCheck.checked
+            visible: bgStyleCombo.currentIndex === 1 && customColorsCheck.checked
             spacing: 8
 
             QQC2.Button {
@@ -160,7 +163,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Aydınlık Tema Rengi:")
-            visible: customColorsCheck.checked
+            visible: bgStyleCombo.currentIndex === 1 && customColorsCheck.checked
             spacing: 8
 
             QQC2.Button {
@@ -183,6 +186,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Cam Saydamlığı:")
+            visible: bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: opacitySlider
@@ -252,7 +256,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Kontrastı:")
-            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: contrastSlider
@@ -269,7 +273,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Parlaklığı:")
-            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: intensitySlider
@@ -286,7 +290,7 @@ KCM.SimpleKCM {
 
         RowLayout {
             Kirigami.FormData.label: i18n("Arka Plan Doygunluğu:")
-            visible: bgStyleCombo.currentIndex === 0 || bgStyleCombo.currentIndex === 1
+            visible: bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: saturationSlider
@@ -302,24 +306,8 @@ KCM.SimpleKCM {
         }
 
         RowLayout {
-            Kirigami.FormData.label: i18n("Bulanıklık Yoğunluğu:")
-            visible: bgStyleCombo.currentIndex === 2
-
-            QQC2.Slider {
-                id: blurSlider
-                from: 0.20
-                to: 1.0
-                stepSize: 0.05
-                Layout.preferredWidth: 160
-            }
-
-            QQC2.Label {
-                text: Math.round(blurSlider.value * 100) + "%"
-            }
-        }
-
-        RowLayout {
             Kirigami.FormData.label: i18n("Köşe Yuvarlaklığı (Radius):")
+            visible: bgStyleCombo.currentIndex === 1
 
             QQC2.Slider {
                 id: radiusSlider

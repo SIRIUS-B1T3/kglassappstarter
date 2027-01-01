@@ -8,12 +8,11 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
-    // stil 0 = Plasma teması (özel köşe yuvarlaklığı + canlı KWin blur), 1 = çerçevesiz canlı buzlu cam, 2 = duvar kağıdı camı
-    readonly property int bgStyle: Plasmoid.configuration.backgroundStyle
-    readonly property bool useCustomPlasmaRadius: bgStyle === 0 && blurHelper !== null
+    // stil 0 = KDE Varsayılan (Plasma Teması), 1 = Özelleştirilebilir Cam Kart (Canlı KWin Blur)
+    readonly property int bgStyle: Plasmoid.configuration.backgroundStyle === 0 ? 0 : 1
     readonly property bool useFramelessDialog: !dialogFailed
 
-    Plasmoid.backgroundHints: (bgStyle === 0 && !useCustomPlasmaRadius) ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: bgStyle === 0 ? PlasmaCore.Types.DefaultBackground : PlasmaCore.Types.NoBackground
 
     // KÖK NEDEN DÜZELTMESİ: Klavye kısayolu Applet::activated() sinyalinde Plasma, varsayılan olarak
     // `expanded`'ı da değiştirir (AppletQuickItem.activationTogglesExpanded = true) ve Plasma'nın kendi
@@ -90,7 +89,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.8"
+                        : "1.1.9"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -159,10 +158,16 @@ PlasmoidItem {
     function updateLiveBlur() {
         if (!blurHelper || !ownDialog) return
         try {
-            if ((root.bgStyle === 1 || root.useCustomPlasmaRadius) && ownDialog.visible) {
+            if (root.bgStyle === 1 && ownDialog.visible) {
                 const pad = 12
-                const cw = Math.max(0, Math.round(ownDialog.width) - pad * 2)
-                const ch = Math.max(0, Math.round(ownDialog.height) - pad * 2)
+                const effW = ownDialog.width > 0
+                             ? ownDialog.width
+                             : (ownContent && ownContent.implicitWidth > 0 ? ownContent.implicitWidth : (Math.max(380, Plasmoid.configuration.popupWidth || 480) + pad * 2))
+                const effH = ownDialog.height > 0
+                             ? ownDialog.height
+                             : (ownContent && ownContent.implicitHeight > 0 ? ownContent.implicitHeight : (Math.max(460, Plasmoid.configuration.popupHeight || 592) + pad * 2))
+                const cw = Math.max(0, Math.round(effW) - pad * 2)
+                const ch = Math.max(0, Math.round(effH) - pad * 2)
                 const rad = Math.max(0, Math.min(40, Plasmoid.configuration.cornerRadius))
                 const con = Plasmoid.configuration.blurContrast || 1.05
                 const inten = Plasmoid.configuration.blurIntensity || 1.0
@@ -174,12 +179,36 @@ PlasmoidItem {
         } catch (e) {}
     }
 
+    function enforceCustomBackground() {
+        // Sistem teması değiştiğinde PlasmaQuick::Dialog kendi temasını ve backgroundHints'ini
+        // yeniden uygulayabilir; özel kart modunda çerçevesiz cam ve KWin blur'u geri yükle.
+        Plasmoid.backgroundHints = root.bgStyle === 0
+            ? PlasmaCore.Types.DefaultBackground
+            : PlasmaCore.Types.NoBackground
+        applyDialogProps()
+        updateLiveBlur()
+        blurSettleTimer.restart()
+    }
+
     Timer {
         id: blurSettleTimer
-        interval: 60
+        interval: 80
         repeat: false
         onTriggered: root.updateLiveBlur()
     }
+
+    Timer {
+        id: themeGuardTimer
+        interval: 120
+        repeat: false
+        onTriggered: root.enforceCustomBackground()
+    }
+
+    // Sistem teması / renk şeması değiştiğinde özel kart arka planını ve blur'u koru
+    readonly property color _watchedThemeBg: Kirigami.Theme.backgroundColor
+    readonly property color _watchedThemeText: Kirigami.Theme.textColor
+    on_WatchedThemeBgChanged: themeGuardTimer.restart()
+    on_WatchedThemeTextChanged: themeGuardTimer.restart()
 
     Component.onCompleted: {
         initBlurHelper()
@@ -341,7 +370,7 @@ PlasmoidItem {
         }
         try { ownDialog.location = effLoc } catch (e) {}
         try {
-            ownDialog.backgroundHints = (root.bgStyle === 0 && !root.useCustomPlasmaRadius)
+            ownDialog.backgroundHints = root.bgStyle === 0
                 ? PlasmaCore.Dialog.StandardBackground
                 : PlasmaCore.Dialog.NoBackground
         } catch (e) {}
@@ -356,7 +385,7 @@ PlasmoidItem {
     function ensureDialog() {
         if (ownDialog || dialogFailed) return
         try {
-            const initBg = (root.bgStyle === 0 && !root.useCustomPlasmaRadius)
+            const initBg = root.bgStyle === 0
                 ? "PlasmaCore.Dialog.StandardBackground"
                 : "PlasmaCore.Dialog.NoBackground"
             const d = Qt.createQmlObject(
@@ -368,6 +397,7 @@ PlasmoidItem {
             d.mainItem = content
             d.visibleChanged.connect(function () {
                 if (d.visible) {
+                    root.applyDialogProps()
                     root.updateLiveBlur()
                     Qt.callLater(root.updateLiveBlur)
                     blurSettleTimer.restart()
@@ -376,6 +406,18 @@ PlasmoidItem {
                     if (root.popupOpen) {
                         root.popupOpen = false
                     }
+                }
+            })
+            d.backgroundHintsChanged.connect(function () {
+                const expected = root.bgStyle === 0
+                    ? PlasmaCore.Dialog.StandardBackground
+                    : PlasmaCore.Dialog.NoBackground
+                if (d.backgroundHints !== expected) {
+                    d.backgroundHints = expected
+                }
+                if (d.visible && root.bgStyle === 1) {
+                    root.updateLiveBlur()
+                    blurSettleTimer.restart()
                 }
             })
             d.widthChanged.connect(root.updateLiveBlur)

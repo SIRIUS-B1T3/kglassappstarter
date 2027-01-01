@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.8"
+    property string currentVersion: "1.1.9"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
@@ -28,13 +28,17 @@ Item {
 
     function shq(s) { return "'" + String(s || "").replace(/'/g, "'\\''") + "'" }
 
-    // Semver karşılaştırma: a > b -> 1, a < b -> -1, eşit -> 0
+    // Semver karşılaştırma (3.36, v3.36, 3.36.0, release-3.36, +build uyumlu): a > b -> 1, a < b -> -1, eşit -> 0
     function compareVersions(a, b) {
         function parse(v) {
-            const clean = String(v || "").trim().replace(/^[vV]/, "")
+            const clean = String(v || "").trim().replace(/\+.*$/, "").replace(/^[^0-9]*/, "")
+            if (!clean) return { nums: [0], pre: "" }
             const parts = clean.split("-")
-            const nums = parts[0].split(".").map(function (x) { const n = parseInt(x, 10); return isNaN(n) ? 0 : n })
-            return { nums: nums, pre: parts.length > 1 ? parts[1] : "" }
+            const nums = parts[0].split(".").map(function (x) {
+                const n = parseInt(x, 10)
+                return isNaN(n) ? 0 : n
+            })
+            return { nums: nums, pre: parts.length > 1 ? parts.slice(1).join("-") : "" }
         }
         const pa = parse(a)
         const pb = parse(b)
@@ -76,7 +80,12 @@ Item {
         const cmd = "grep -o '\"Version\"[[:space:]]*:[[:space:]]*\"[^\"]*\"' \"$HOME/.local/share/plasma/plasmoids/" + pluginId + "/metadata.json\" 2>/dev/null | head -1 | cut -d'\"' -f4"
         run(cmd, function (out) {
             const v = (out || "").trim()
-            if (v !== "") currentVersion = v
+            if (v !== "" && v !== currentVersion) {
+                currentVersion = v
+                if (releases.length > 0) {
+                    _recomputeReleaseStatus()
+                }
+            }
             if (doneCb) doneCb(currentVersion)
         })
     }
@@ -167,13 +176,40 @@ Item {
         run(launch)
     }
 
-    function _applyReleaseList(list) {
-        releases = list
+    property int _checkSeq: 0
+
+    Timer {
+        id: checkWatchdog
+        interval: 18000
+        repeat: false
+        onTriggered: {
+            if (up.checking) {
+                up._checkSeq += 1
+                up.checking = false
+                up.errorText = "Sürüm denetimi zaman aşımına uğradı (bağlantınızı kontrol edin)."
+                up.statusText = ""
+            }
+        }
+    }
+
+    function _recomputeReleaseStatus() {
+        const list = releases || []
         let latest = null
         for (let k = 0; k < list.length; k++) {
-            if (!list[k].prerelease) { latest = list[k]; break }
+            const item = list[k]
+            if (item.prerelease) continue
+            if (!latest || compareVersions(item.version, latest.version) > 0) {
+                latest = item
+            }
         }
-        if (!latest && list.length > 0) latest = list[0]
+        if (!latest && list.length > 0) {
+            latest = list[0]
+            for (let m = 1; m < list.length; m++) {
+                if (compareVersions(list[m].version, latest.version) > 0) {
+                    latest = list[m]
+                }
+            }
+        }
         latestRelease = latest
         updateAvailable = latest !== null && compareVersions(latest.version, currentVersion) > 0
         if (list.length === 0) {
@@ -189,47 +225,79 @@ Item {
         }
     }
 
-    function _fetchAtomFallback(cleanRepo, apiErrDetail) {
+    function _applyReleaseList(list, seq) {
+        if (seq !== _checkSeq) return
+        checkWatchdog.stop()
+        checking = false
+        errorText = ""
+        releases = list
+        _recomputeReleaseStatus()
+    }
+
+    function _parseAtomXml(xml, cleanRepo) {
+        const list = []
+        const entryRe = /<entry>([\s\S]*?)<\/entry>/g
+        let m
+        while ((m = entryRe.exec(xml)) !== null) {
+            const block = m[1]
+            const linkM = /<link[^>]*href=["']([^"']*\/releases\/tag\/([^"']+))["']/.exec(block)
+            if (!linkM) continue
+            const tag = decodeURIComponent(linkM[2])
+            const ver = tag.replace(/^[^0-9]*/, "") || tag
+            const titleM = /<title[^>]*>([\s\S]*?)<\/title>/.exec(block)
+            const updM = /<updated>([^<]+)<\/updated>/.exec(block)
+            const title = titleM
+                ? titleM[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").trim()
+                : tag
+            list.push({
+                tag: tag,
+                version: ver,
+                name: title || tag,
+                body: "",
+                publishedAt: updM ? updM[1].slice(0, 10) : "",
+                downloadUrl: "https://github.com/" + cleanRepo + "/archive/refs/tags/" + encodeURIComponent(tag) + ".tar.gz",
+                isZip: false,
+                prerelease: false
+            })
+        }
+        return list
+    }
+
+    function _fetchCurlFallback(cleanRepo, prevErr, seq) {
+        if (seq !== _checkSeq) return
+        const url = "https://github.com/" + cleanRepo + "/releases.atom"
+        const cmd = "curl -fsSL -L --connect-timeout 8 --max-time 15 -A 'KGlassAppStarter' " + shq(url)
+        run(cmd, function (out, err, code) {
+            if (seq !== _checkSeq) return
+            if (code === 0 && out && out.indexOf("<feed") >= 0) {
+                try {
+                    _applyReleaseList(_parseAtomXml(out, cleanRepo), seq)
+                    return
+                } catch (e) {}
+            }
+            checkWatchdog.stop()
+            checking = false
+            const detail = prevErr || (err ? err.trim() : ("curl hata kodu " + code))
+            errorText = "Sürümler alınamadı (" + detail + ")."
+            statusText = ""
+        })
+    }
+
+    function _fetchAtomFallback(cleanRepo, apiErrDetail, seq) {
+        if (seq !== _checkSeq) return
         const xhr = new XMLHttpRequest()
         xhr.open("GET", "https://github.com/" + cleanRepo + "/releases.atom")
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
-            checking = false
-            if (xhr.status < 200 || xhr.status >= 300 || !xhr.responseText) {
-                errorText = "Sürümler alınamadı (" + (apiErrDetail || ("HTTP " + xhr.status)) + ")."
-                statusText = ""
-                return
+            if (seq !== _checkSeq) return
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText && xhr.responseText.indexOf("<feed") >= 0) {
+                try {
+                    _applyReleaseList(_parseAtomXml(xhr.responseText, cleanRepo), seq)
+                    return
+                } catch (e) {}
             }
-            try {
-                const xml = xhr.responseText
-                const list = []
-                const entryRe = /<entry>([\s\S]*?)<\/entry>/g
-                let m
-                while ((m = entryRe.exec(xml)) !== null) {
-                    const block = m[1]
-                    const linkM = /<link[^>]*href="([^"]*\/releases\/tag\/([^"]+))"/.exec(block)
-                    if (!linkM) continue
-                    const tag = decodeURIComponent(linkM[2])
-                    const ver = tag.replace(/^[vV]/, "")
-                    const titleM = /<title[^>]*>([\s\S]*?)<\/title>/.exec(block)
-                    const updM = /<updated>([^<]+)<\/updated>/.exec(block)
-                    const title = titleM ? titleM[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() : tag
-                    list.push({
-                        tag: tag,
-                        version: ver,
-                        name: title || tag,
-                        body: "",
-                        publishedAt: updM ? updM[1].slice(0, 10) : "",
-                        downloadUrl: "https://github.com/" + cleanRepo + "/archive/refs/tags/" + encodeURIComponent(tag) + ".tar.gz",
-                        isZip: false,
-                        prerelease: false
-                    })
-                }
-                _applyReleaseList(list)
-            } catch (e) {
-                errorText = "Sürüm listesi çözümlenemedi."
-                statusText = ""
-            }
+            const detail = apiErrDetail || (xhr.status === 0 ? "ağ bağlantısı yok" : ("HTTP " + xhr.status))
+            _fetchCurlFallback(cleanRepo, detail, seq)
         }
         xhr.send()
     }
@@ -241,23 +309,26 @@ Item {
             errorText = "Geçersiz GitHub deposu: " + repo
             return
         }
+        _checkSeq += 1
+        const seq = _checkSeq
         checking = true
         errorText = ""
         statusText = "GitHub sürümleri denetleniyor…"
         _autoInstallPending = !!autoInstall
         lastCheckAt = Date.now()
+        checkWatchdog.restart()
 
         const xhr = new XMLHttpRequest()
-        xhr.open("GET", "https://api.github.com/repos/" + cleanRepo + "/releases?per_page=20")
+        xhr.open("GET", "https://api.github.com/repos/" + cleanRepo + "/releases?per_page=30")
         xhr.setRequestHeader("Accept", "application/vnd.github+json")
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (seq !== _checkSeq) return
             if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
-                checking = false
                 try {
                     const raw = JSON.parse(xhr.responseText)
                     if (!Array.isArray(raw)) {
-                        _fetchAtomFallback(cleanRepo, (raw && raw.message) ? raw.message : "API yanıtı geçersiz")
+                        _fetchAtomFallback(cleanRepo, (raw && raw.message) ? raw.message : "API yanıtı geçersiz", seq)
                         return
                     }
                     const list = []
@@ -277,7 +348,7 @@ Item {
                                 }
                             }
                         }
-                        const ver = tag.replace(/^[vV]/, "")
+                        const ver = tag.replace(/^[^0-9]*/, "") || tag
                         list.push({
                             tag: tag,
                             version: ver,
@@ -289,14 +360,14 @@ Item {
                             prerelease: !!r.prerelease
                         })
                     }
-                    _applyReleaseList(list)
+                    _applyReleaseList(list, seq)
                 } catch (e) {
-                    _fetchAtomFallback(cleanRepo, "JSON hatası")
+                    _fetchAtomFallback(cleanRepo, "JSON ayrıştırma hatası", seq)
                 }
             } else {
                 const detail = xhr.status === 403 ? "GitHub API hız sınırı (403)"
                              : (xhr.status === 0 ? "ağ bağlantısı yok" : ("HTTP " + xhr.status))
-                _fetchAtomFallback(cleanRepo, detail)
+                _fetchAtomFallback(cleanRepo, detail, seq)
             }
         }
         xhr.send()
@@ -327,10 +398,18 @@ Item {
             "if [ -z \"$META\" ]; then echo 'NO_META' >&2; exit 2; fi",
             "PKG=$(dirname \"$META\")",
             "kpackagetool6 -t Plasma/Applet -u \"$PKG\" >/dev/null 2>&1 || { kpackagetool6 -t Plasma/Applet -r " + pluginId + " >/dev/null 2>&1 || true; rm -rf \"$CUR\"; kpackagetool6 -t Plasma/Applet -i \"$PKG\"; }",
-            "BLUR_SRC=\"$(dirname \"$PKG\")/blur\"; if [ -f \"$BLUR_SRC/CMakeLists.txt\" ] && command -v cmake >/dev/null 2>&1; then "
+            "BLUR_SRC=\"$(dirname \"$PKG\")/blur\"; BLUR_CACHE=\"$HOME/.cache/kglassappstarter/blur\"; "
+                + "if [ -f \"$BLUR_SRC/CMakeLists.txt\" ]; then "
+                + "QT_V=$(qmake6 -query QT_VERSION 2>/dev/null || echo unknown); "
+                + "H=$({ printf 'qt=%s\\n' \"$QT_V\"; for f in CMakeLists.txt kglassblur.h kglassblur.cpp qmldir; do [ -f \"$BLUR_SRC/$f\" ] && sha256sum \"$BLUR_SRC/$f\" | awk '{print $1}'; done; } | sha256sum | awk '{print $1}'); "
+                + "mkdir -p \"$CUR/contents/ui/blur\"; "
+                + "if [ -f \"$BLUR_CACHE/libkglassblur.so\" ] && [ -f \"$BLUR_CACHE/.build_hash\" ] && [ \"$(cat \"$BLUR_CACHE/.build_hash\" 2>/dev/null)\" = \"$H\" ]; then "
+                + "cp -f \"$BLUR_CACHE/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; "
+                + "elif command -v cmake >/dev/null 2>&1; then "
                 + "GEN=\"\"; command -v ninja >/dev/null 2>&1 && GEN=\"-G Ninja\"; "
-                + "if cmake -S \"$BLUR_SRC\" -B \"$TMP/blur-build\" $GEN -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 && cmake --build \"$TMP/blur-build\" >/dev/null 2>&1; then "
-                + "mkdir -p \"$CUR/contents/ui/blur\" && cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; fi; fi",
+                + "if cmake -S \"$BLUR_SRC\" -B \"$TMP/blur-build\" $GEN -DCMAKE_BUILD_TYPE=Release >/dev/null 2>&1 && cmake --build \"$TMP/blur-build\" --parallel >/dev/null 2>&1; then "
+                + "mkdir -p \"$BLUR_CACHE\" && cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_CACHE/libkglassblur.so\" && printf '%s\\n' \"$H\" > \"$BLUR_CACHE/.build_hash\" && "
+                + "cp -f \"$TMP/blur-build/libkglassblur.so\" \"$BLUR_SRC/qmldir\" \"$CUR/contents/ui/blur/\"; fi; fi; fi",
             "echo 'UPDATE_OK'"
         ].join("\n")
 

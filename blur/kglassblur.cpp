@@ -2,6 +2,7 @@
 
 #include <KWindowEffects>
 #include <QRegion>
+#include <QTimer>
 #include <QtQml/qqml.h>
 #include <cmath>
 
@@ -40,6 +41,13 @@ BlurHelper::BlurHelper(QObject *parent)
 {
 }
 
+BlurHelper::~BlurHelper()
+{
+    if (m_window) {
+        m_window->removeEventFilter(this);
+    }
+}
+
 bool BlurHelper::isBlurAvailable() const
 {
     return KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
@@ -48,25 +56,84 @@ bool BlurHelper::isBlurAvailable() const
 void BlurHelper::setBlur(QWindow *window, bool enable, int x, int y, int width, int height, int radius,
                          qreal contrast, qreal intensity, qreal saturation)
 {
-    if (!window) {
+    if (m_window && m_window != window) {
+        m_window->removeEventFilter(this);
+    }
+    if (window && m_window != window) {
+        m_window = window;
+        m_window->installEventFilter(this);
+    }
+
+    m_enabled = enable && width > 0 && height > 0;
+    m_x = x;
+    m_y = y;
+    m_width = width;
+    m_height = height;
+    m_radius = radius;
+    m_contrast = contrast;
+    m_intensity = intensity;
+    m_saturation = saturation;
+
+    applyNow();
+    if (m_enabled) {
+        scheduleReapply();
+    }
+}
+
+void BlurHelper::applyNow()
+{
+    if (!m_window) {
         return;
     }
-    if (!enable || width <= 0 || height <= 0) {
-        KWindowEffects::enableBlurBehind(window, false);
-        KWindowEffects::enableBackgroundContrast(window, false);
+    if (!m_enabled || m_width <= 0 || m_height <= 0) {
+        KWindowEffects::enableBlurBehind(m_window, false);
+        KWindowEffects::enableBackgroundContrast(m_window, false);
         return;
     }
 
-    const QRegion region = roundedRectRegion(x, y, width, height, radius);
-    KWindowEffects::enableBlurBehind(window, true, region);
+    const QRegion region = roundedRectRegion(m_x, m_y, m_width, m_height, m_radius);
+    KWindowEffects::enableBlurBehind(m_window, true, region);
     KWindowEffects::enableBackgroundContrast(
-        window,
+        m_window,
         true,
-        qBound(0.2, contrast, 3.0),
-        qBound(0.2, intensity, 2.5),
-        qBound(0.0, saturation, 3.0),
+        qBound(0.2, m_contrast, 3.0),
+        qBound(0.2, m_intensity, 2.5),
+        qBound(0.0, m_saturation, 3.0),
         region
     );
+}
+
+void BlurHelper::scheduleReapply()
+{
+    if (m_reapplyScheduled || !m_window || !m_enabled) {
+        return;
+    }
+    m_reapplyScheduled = true;
+    QTimer::singleShot(0, this, [this]() {
+        m_reapplyScheduled = false;
+        if (m_window && m_enabled && m_window->isVisible()) {
+            applyNow();
+        }
+    });
+}
+
+bool BlurHelper::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_window && m_enabled) {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Expose:
+        case QEvent::Resize:
+        case QEvent::PlatformSurface:
+        case QEvent::ThemeChange:
+        case QEvent::PaletteChange:
+            scheduleReapply();
+            break;
+        default:
+            break;
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 void KGlassBlurPlugin::registerTypes(const char *uri)

@@ -52,11 +52,31 @@ kpackagetool6 -t Plasma/Applet -u "$PKG_DIR" >/dev/null 2>&1 || {
     kpackagetool6 -t Plasma/Applet -i "$PKG_DIR"
 }
 
-# Yerel KWin canlı yuvarlatılmış bulanıklık eklentisini (KWindowEffects) derleyip kur
+# Yerel KWin canlı yuvarlatılmış bulanıklık eklentisini (KWindowEffects) önbellekli derleyip kur
 BLUR_SRC="$(dirname "$PKG_DIR")/blur"
 INSTALLED_DIR="$HOME/.local/share/plasma/plasmoids/$PLUGIN_ID"
+BLUR_CACHE_DIR="$HOME/.cache/kglassappstarter/blur"
+
 if [[ -f "$BLUR_SRC/CMakeLists.txt" ]]; then
-    if command -v cmake >/dev/null 2>&1; then
+    QT_VER="$(qmake6 -query QT_VERSION 2>/dev/null || echo 'unknown')"
+    SRC_HASH="$(
+        {
+            printf 'qt=%s\n' "$QT_VER"
+            for f in CMakeLists.txt kglassblur.h kglassblur.cpp qmldir; do
+                if [[ -f "$BLUR_SRC/$f" ]]; then
+                    sha256sum "$BLUR_SRC/$f" | awk '{print $1}'
+                fi
+            done
+        } | sha256sum | awk '{print $1}'
+    )"
+
+    mkdir -p "$INSTALLED_DIR/contents/ui/blur"
+
+    if [[ -f "$BLUR_CACHE_DIR/libkglassblur.so" && -f "$BLUR_CACHE_DIR/.build_hash" ]] \
+       && [[ "$(cat "$BLUR_CACHE_DIR/.build_hash" 2>/dev/null || true)" == "$SRC_HASH" ]]; then
+        cp -f "$BLUR_CACHE_DIR/libkglassblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
+        echo "Canlı KWin bulanıklık eklentisi önbellekten yüklendi (yeniden derleme gerekmedi)."
+    elif command -v cmake >/dev/null 2>&1; then
         BLUR_BUILD="$(mktemp -d)"
         CMAKE_GEN=()
         if command -v ninja >/dev/null 2>&1; then
@@ -64,10 +84,12 @@ if [[ -f "$BLUR_SRC/CMakeLists.txt" ]]; then
         fi
         echo "Canlı KWin bulanıklık eklentisi derleniyor..."
         if cmake -S "$BLUR_SRC" -B "$BLUR_BUILD" "${CMAKE_GEN[@]}" -DCMAKE_BUILD_TYPE=Release >/dev/null 2>"$BLUR_BUILD/err.log" \
-           && cmake --build "$BLUR_BUILD" >/dev/null 2>>"$BLUR_BUILD/err.log"; then
-            mkdir -p "$INSTALLED_DIR/contents/ui/blur"
+           && cmake --build "$BLUR_BUILD" --parallel >/dev/null 2>>"$BLUR_BUILD/err.log"; then
+            mkdir -p "$BLUR_CACHE_DIR"
+            cp -f "$BLUR_BUILD/libkglassblur.so" "$BLUR_CACHE_DIR/libkglassblur.so"
+            printf '%s\n' "$SRC_HASH" > "$BLUR_CACHE_DIR/.build_hash"
             cp -f "$BLUR_BUILD/libkglassblur.so" "$BLUR_SRC/qmldir" "$INSTALLED_DIR/contents/ui/blur/"
-            echo "Canlı KWin bulanıklık eklentisi etkinleştirildi."
+            echo "Canlı KWin bulanıklık eklentisi derlendi ve önbelleğe alındı."
         else
             echo "Uyarı: KWin bulanıklık eklentisi derlenemedi."
             tail -n 5 "$BLUR_BUILD/err.log" 2>/dev/null || true
