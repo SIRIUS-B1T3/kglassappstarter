@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.0"
+    property string currentVersion: "1.1.4"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
@@ -269,7 +269,7 @@ Item {
             "TMP=$(mktemp -d)",
             "trap 'rm -rf \"$TMP\"' EXIT",
             "ARCH=\"$TMP/pkg\"",
-            "curl -fsSL --connect-timeout 10 --max-time 60 -L " + shq(rel.downloadUrl) + " -o \"$ARCH\"",
+            "curl -fsSL --connect-timeout 10 --max-time 60 -L -H 'User-Agent: KGlassAppStarter' " + shq(rel.downloadUrl) + " -o \"$ARCH\"",
             rel.isZip ? "mkdir -p \"$TMP/src\" && unzip -q \"$ARCH\" -d \"$TMP/src\"" : "mkdir -p \"$TMP/src\" && tar -xzf \"$ARCH\" -C \"$TMP/src\"",
             "META=$(find \"$TMP/src\" -maxdepth 4 -name metadata.json -exec grep -l '" + pluginId + "' {} + | head -1)",
             "if [ -z \"$META\" ]; then echo 'NO_META' >&2; exit 2; fi",

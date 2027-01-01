@@ -88,7 +88,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.3"
+                        : "1.1.4"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 

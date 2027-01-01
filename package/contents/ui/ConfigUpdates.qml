@@ -19,7 +19,7 @@ KCM.SimpleKCM {
         repo: repoField.text || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.0"
+                        : "1.1.4"
         createBackup: backupBox.checked
     }
 
@@ -44,6 +44,7 @@ KCM.SimpleKCM {
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 2
 
                         QQC2.Label {
@@ -140,18 +141,26 @@ KCM.SimpleKCM {
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 3
+                        Layout.minimumWidth: 0
+                        spacing: 4
 
                         RowLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 6
 
                             QQC2.Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: relCard.modelData.name || relCard.modelData.tag
                                 font.bold: true
+                                elide: Text.ElideRight
+                                maximumLineCount: 1
                             }
 
                             Rectangle {
                                 visible: relCard.isCurrent
+                                Layout.fillWidth: false
                                 implicitWidth: curLbl.implicitWidth + 12
                                 implicitHeight: 20
                                 radius: 10
@@ -168,6 +177,7 @@ KCM.SimpleKCM {
 
                             QQC2.Label {
                                 visible: relCard.modelData.publishedAt !== ""
+                                Layout.fillWidth: false
                                 text: relCard.modelData.publishedAt
                                 opacity: 0.55
                                 font.pixelSize: 11
@@ -181,13 +191,18 @@ KCM.SimpleKCM {
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                         }
                     }
 
                     QQC2.Button {
-                        text: relCard.isCurrent
-                              ? i18n("Yeniden Kur")
-                              : (relCard.cmp > 0 ? i18n("Güncelle") : i18n("Bu sürüme dön"))
+                        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                        Layout.fillWidth: false
+                        text: updater.installing
+                              ? i18n("Kuruluyor…")
+                              : (relCard.isCurrent
+                                 ? i18n("Yeniden Kur")
+                                 : (relCard.cmp > 0 ? i18n("Güncelle") : i18n("Bu sürüme dön")))
                         highlighted: relCard.cmp > 0
                         icon.name: relCard.cmp > 0 ? "download" : "edit-undo"
                         enabled: !updater.installing
@@ -252,6 +267,7 @@ KCM.SimpleKCM {
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 1
 
                         QQC2.Label {
