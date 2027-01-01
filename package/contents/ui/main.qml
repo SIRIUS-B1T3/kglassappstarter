@@ -82,6 +82,12 @@ PlasmoidItem {
         id: procRunner
     }
 
+    // Küresel kalıcı ayar deposu (~/.config/kglassappstarter/config.json)
+    ConfigStore {
+        id: cfgStore
+        cfg: Plasmoid.configuration
+    }
+
     // Arka plan güncelleme yöneticisi (kglasscontrol uyumlu)
     readonly property var updater: updaterObj
     Updater {
@@ -89,14 +95,15 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.10"
+                        : "1.1.11"
         createBackup: !!Plasmoid.configuration.createBackup
+        configStore: cfgStore
     }
 
     Timer {
         id: startupUpdateTimer
         interval: 6000
-        running: Plasmoid.configuration.autoCheckUpdates
+        running: Plasmoid.configuration.autoCheckUpdates && cfgStore.loaded
         repeat: false
         onTriggered: updaterObj.checkUpdates(Plasmoid.configuration.autoInstallUpdates)
     }
@@ -104,7 +111,7 @@ PlasmoidItem {
     Timer {
         id: periodicUpdateTimer
         interval: 2 * 60 * 60 * 1000
-        running: Plasmoid.configuration.autoCheckUpdates
+        running: Plasmoid.configuration.autoCheckUpdates && cfgStore.loaded
         repeat: true
         onTriggered: updaterObj.checkUpdates(Plasmoid.configuration.autoInstallUpdates)
     }
@@ -490,6 +497,7 @@ PlasmoidItem {
         } else {
             armDeactivate.stop()
             stopBlurTimers()
+            cfgStore.saveNow()
             if (ownDialog && ownDialog.visible) {
                 ownDialog.visible = false
             }

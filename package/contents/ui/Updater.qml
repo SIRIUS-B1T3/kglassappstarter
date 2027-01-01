@@ -8,8 +8,9 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.10"
+    property string currentVersion: "1.1.11"
     property bool createBackup: false
+    property var configStore: null
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
     property bool checking: false
@@ -375,6 +376,7 @@ Item {
 
     function installRelease(rel) {
         if (!rel || !rel.downloadUrl || installing) return
+        if (configStore) configStore.saveNow()
         installing = true
         needsRestart = false
         errorText = ""
@@ -434,6 +436,7 @@ Item {
 
     function restoreBackup(ver) {
         if (!ver || installing) return
+        if (configStore) configStore.saveNow()
         installing = true
         needsRestart = false
         errorText = ""
