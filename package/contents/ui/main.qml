@@ -88,7 +88,7 @@ PlasmoidItem {
         repo: Plasmoid.configuration.updateRepo || "SIRIUS-B1T3/kglassappstarter"
         currentVersion: (Plasmoid && Plasmoid.metaData && Plasmoid.metaData.version)
                         ? Plasmoid.metaData.version
-                        : "1.1.0"
+                        : "1.1.3"
         createBackup: !!Plasmoid.configuration.createBackup
     }
 
@@ -184,6 +184,17 @@ PlasmoidItem {
     }
 
     Component {
+        id: emptyFullComp
+        Item {
+            implicitWidth: 0
+            implicitHeight: 0
+            width: 0
+            height: 0
+            visible: false
+        }
+    }
+
+    Component {
         id: fullComp
         FullRepresentation {
             plasmoidRoot: root
@@ -206,6 +217,14 @@ PlasmoidItem {
             const pad = 10
             const gap = Math.max(0, Plasmoid.configuration.popupGap || 0)
             const loc = Plasmoid.location
+            if (scrW <= 0 || scrH <= 0) {
+                popupAnchorItem.x = 0
+                popupAnchorItem.y = (loc === PlasmaCore.Types.BottomEdge) ? -gap
+                                  : (loc === PlasmaCore.Types.TopEdge ? gap : 0)
+                popupAnchorItem.width = compactItem.width
+                popupAnchorItem.height = compactItem.height
+                return
+            }
             const alignMode = Plasmoid.configuration.popupAlign
             const corner = Plasmoid.configuration.popupCorner
 
@@ -266,7 +285,9 @@ PlasmoidItem {
             }
             popupAnchorItem.width = compactItem.width
             popupAnchorItem.height = compactItem.height
-        } catch (e) {}
+        } catch (e) {
+            console.warn("KGlassAppStarter: updateAnchor error:", e)
+        }
     }
 
     function applyDialogProps() {

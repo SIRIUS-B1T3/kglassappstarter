@@ -283,6 +283,18 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: fullRoot.animStd; easing.type: Easing.OutCubic } }
 
+        // Stil 0: Canlı KWin dinamik bulanıklığı üzerine isteğe bağlı özel cam renk tonu
+        Rectangle {
+            anchors.fill: parent
+            visible: fullRoot.bgStyle === 0 && Plasmoid.configuration.useCustomBgColors
+            radius: fullRoot.cardRadius
+            antialiasing: true
+            color: Qt.rgba(fullRoot.resolvedBaseBg.r, fullRoot.resolvedBaseBg.g, fullRoot.resolvedBaseBg.b,
+                           Math.min(0.60, fullRoot.glassAlpha * 0.55))
+
+            Behavior on color { ColorAnimation { duration: fullRoot.animStd } }
+        }
+
         // Stil 1: Çerçevesiz buzlu saydam kart
         Rectangle {
             anchors.fill: parent

@@ -77,6 +77,19 @@ Item {
         function onReadyChanged() { refresh.restart() }
     }
 
+    Connections {
+        target: g.Window.window
+        enabled: g.active && g.Window.window !== null
+        function onXChanged() { g.update() }
+        function onYChanged() { g.update() }
+        function onVisibleChanged() {
+            if (g.Window.window && g.Window.window.visible) {
+                g.update()
+                refresh.restart()
+            }
+        }
+    }
+
     Rectangle {
         id: mask
         anchors.fill: parent

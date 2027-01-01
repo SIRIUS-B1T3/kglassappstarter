@@ -48,9 +48,9 @@ KCM.SimpleKCM {
             id: bgStyleCombo
             Kirigami.FormData.label: i18n("Arka Plan Stili:")
             model: [
-                i18n("Plasma Teması (KWin Blur)"),
+                i18n("Canlı KWin Bulanıklığı (Önerilen)"),
                 i18n("Çerçevesiz Buzlu Kart"),
-                i18n("Duvar Kağıdı Camı (Önerilen)")
+                i18n("Duvar Kağıdı Camı (Statik)")
             ]
         }
 

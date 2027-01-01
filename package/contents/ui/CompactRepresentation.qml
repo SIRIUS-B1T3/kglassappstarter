@@ -12,13 +12,13 @@ Item {
 
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
 
-    // Panel kalınlığına uyumlu kesin 1:1 kare oran
+    // Panel kalınlığına uyumlu kesin 1:1 kare oran (binding loop ve 0×0 çökme korumalı)
     Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
     Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
-    Layout.preferredWidth: isVertical ? width : height
-    Layout.preferredHeight: isVertical ? width : height
-    Layout.maximumWidth: isVertical ? Infinity : height
-    Layout.maximumHeight: isVertical ? width : Infinity
+    Layout.preferredWidth: isVertical ? -1 : Math.max(Layout.minimumWidth, height)
+    Layout.preferredHeight: isVertical ? Math.max(Layout.minimumHeight, width) : -1
+    Layout.maximumWidth: isVertical ? Infinity : Math.max(Layout.minimumWidth, height)
+    Layout.maximumHeight: isVertical ? Math.max(Layout.minimumHeight, width) : Infinity
 
     implicitWidth: Kirigami.Units.iconSizes.large
     implicitHeight: Kirigami.Units.iconSizes.large
