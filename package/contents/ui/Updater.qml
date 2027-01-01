@@ -8,7 +8,7 @@ Item {
     visible: false
 
     property string repo: "SIRIUS-B1T3/kglassappstarter"
-    property string currentVersion: "1.1.6"
+    property string currentVersion: "1.1.7"
     property bool createBackup: false
     property string backupDir: "~/.local/share/kglassappstarter/backups"
     property string backupsTotalSize: ""
@@ -50,6 +50,7 @@ Item {
     }
 
     property var callbacks: ({})
+    property int _cmdSeq: 0
     P5Support.DataSource {
         id: exec
         engine: "executable"
@@ -65,8 +66,10 @@ Item {
     }
 
     function run(cmd, cb) {
-        if (cb) callbacks[cmd] = cb
-        exec.connectSource(cmd)
+        _cmdSeq += 1
+        const uniqueCmd = cmd + " #kg_" + _cmdSeq
+        if (cb) callbacks[uniqueCmd] = cb
+        exec.connectSource(uniqueCmd)
     }
 
     function refreshVersion(doneCb) {
@@ -164,6 +167,73 @@ Item {
         run(launch)
     }
 
+    function _applyReleaseList(list) {
+        releases = list
+        let latest = null
+        for (let k = 0; k < list.length; k++) {
+            if (!list[k].prerelease) { latest = list[k]; break }
+        }
+        if (!latest && list.length > 0) latest = list[0]
+        latestRelease = latest
+        updateAvailable = latest !== null && compareVersions(latest.version, currentVersion) > 0
+        if (list.length === 0) {
+            statusText = "Bu depoda henüz yayınlanmış sürüm (release) yok."
+        } else if (updateAvailable) {
+            statusText = "Yeni sürüm mevcut: " + latest.tag
+            if (_autoInstallPending) {
+                _autoInstallPending = false
+                installRelease(latest)
+            }
+        } else {
+            statusText = "Güncelsiniz (v" + currentVersion + ")."
+        }
+    }
+
+    function _fetchAtomFallback(cleanRepo, apiErrDetail) {
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", "https://github.com/" + cleanRepo + "/releases.atom")
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            checking = false
+            if (xhr.status < 200 || xhr.status >= 300 || !xhr.responseText) {
+                errorText = "Sürümler alınamadı (" + (apiErrDetail || ("HTTP " + xhr.status)) + ")."
+                statusText = ""
+                return
+            }
+            try {
+                const xml = xhr.responseText
+                const list = []
+                const entryRe = /<entry>([\s\S]*?)<\/entry>/g
+                let m
+                while ((m = entryRe.exec(xml)) !== null) {
+                    const block = m[1]
+                    const linkM = /<link[^>]*href="([^"]*\/releases\/tag\/([^"]+))"/.exec(block)
+                    if (!linkM) continue
+                    const tag = decodeURIComponent(linkM[2])
+                    const ver = tag.replace(/^[vV]/, "")
+                    const titleM = /<title[^>]*>([\s\S]*?)<\/title>/.exec(block)
+                    const updM = /<updated>([^<]+)<\/updated>/.exec(block)
+                    const title = titleM ? titleM[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() : tag
+                    list.push({
+                        tag: tag,
+                        version: ver,
+                        name: title || tag,
+                        body: "",
+                        publishedAt: updM ? updM[1].slice(0, 10) : "",
+                        downloadUrl: "https://github.com/" + cleanRepo + "/archive/refs/tags/" + encodeURIComponent(tag) + ".tar.gz",
+                        isZip: false,
+                        prerelease: false
+                    })
+                }
+                _applyReleaseList(list)
+            } catch (e) {
+                errorText = "Sürüm listesi çözümlenemedi."
+                statusText = ""
+            }
+        }
+        xhr.send()
+    }
+
     function checkUpdates(autoInstall) {
         if (checking || installing) return
         const cleanRepo = String(repo || "").trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, "")
@@ -177,28 +247,25 @@ Item {
         _autoInstallPending = !!autoInstall
         lastCheckAt = Date.now()
 
-        refreshVersion(function () {
-            const cmd = "curl -fsSL --connect-timeout 8 --max-time 15 -H 'Accept: application/vnd.github+json' "
-                      + shq("https://api.github.com/repos/" + cleanRepo + "/releases?per_page=20")
-            run(cmd, function (out, err, code) {
+        const xhr = new XMLHttpRequest()
+        xhr.open("GET", "https://api.github.com/repos/" + cleanRepo + "/releases?per_page=20")
+        xhr.setRequestHeader("Accept", "application/vnd.github+json")
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
                 checking = false
-                if (code !== 0 || !out.trim()) {
-                    errorText = "Sürümler alınamadı (ağ hatası veya henüz release yayınlanmamış)."
-                    statusText = ""
-                    return
-                }
                 try {
-                    const raw = JSON.parse(out)
+                    const raw = JSON.parse(xhr.responseText)
                     if (!Array.isArray(raw)) {
-                        errorText = (raw && raw.message) ? raw.message : "Beklenmeyen API yanıtı."
-                        statusText = ""
+                        _fetchAtomFallback(cleanRepo, (raw && raw.message) ? raw.message : "API yanıtı geçersiz")
                         return
                     }
                     const list = []
                     for (let i = 0; i < raw.length; i++) {
                         const r = raw[i]
                         if (r.draft) continue
-                        let dl = r.tarball_url || ""
+                        const tag = r.tag_name || ""
+                        let dl = "https://github.com/" + cleanRepo + "/archive/refs/tags/" + encodeURIComponent(tag) + ".tar.gz"
                         let isZip = false
                         if (Array.isArray(r.assets)) {
                             for (let j = 0; j < r.assets.length; j++) {
@@ -210,7 +277,6 @@ Item {
                                 }
                             }
                         }
-                        const tag = r.tag_name || ""
                         const ver = tag.replace(/^[vV]/, "")
                         list.push({
                             tag: tag,
@@ -223,31 +289,17 @@ Item {
                             prerelease: !!r.prerelease
                         })
                     }
-                    releases = list
-                    let latest = null
-                    for (let k = 0; k < list.length; k++) {
-                        if (!list[k].prerelease) { latest = list[k]; break }
-                    }
-                    if (!latest && list.length > 0) latest = list[0]
-                    latestRelease = latest
-                    updateAvailable = latest !== null && compareVersions(latest.version, currentVersion) > 0
-                    if (list.length === 0) {
-                        statusText = "Bu depoda henüz yayınlanmış sürüm (release) yok."
-                    } else if (updateAvailable) {
-                        statusText = "Yeni sürüm mevcut: " + latest.tag
-                        if (_autoInstallPending) {
-                            _autoInstallPending = false
-                            installRelease(latest)
-                        }
-                    } else {
-                        statusText = "Güncelsiniz (v" + currentVersion + ")."
-                    }
+                    _applyReleaseList(list)
                 } catch (e) {
-                    errorText = "Sürüm listesi çözümlenemedi."
-                    statusText = ""
+                    _fetchAtomFallback(cleanRepo, "JSON hatası")
                 }
-            })
-        })
+            } else {
+                const detail = xhr.status === 403 ? "GitHub API hız sınırı (403)"
+                             : (xhr.status === 0 ? "ağ bağlantısı yok" : ("HTTP " + xhr.status))
+                _fetchAtomFallback(cleanRepo, detail)
+            }
+        }
+        xhr.send()
     }
 
     function installRelease(rel) {
